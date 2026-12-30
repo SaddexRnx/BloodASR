@@ -285,8 +285,7 @@ int32_t asr_start(void) {
     CreateMutexW(NULL, FALSE, L"Local\\BloodASR");
     if (GetLastError() == ERROR_ALREADY_EXISTS && !take_place()) return 0;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    // Hearing words takes all processors for a moment. Other programs go first; only drawing keeps its place.
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    // Hearing words takes all processors for a moment. The window must answer all the same.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     InitializeCriticalSection(&lock);
     news = CreateEventW(NULL, FALSE, FALSE, NULL);
