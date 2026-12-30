@@ -22,14 +22,27 @@ BloodASR writes down what you say, and what is said in your recordings and video
 and your sound is sent nowhere.
 
 - **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
-- **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles.
-- **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed.
+- **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
+- **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
+  finds out by itself which one you speak.
 - **Light.** The Windows app takes 10 to 14 MB of memory while it listens on an old, low-resource PC. No graphics card.
 
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 <div align="center"><img src="docs/app.png" alt="The BloodASR window: recordings on the left, the text of a video with its times on the right" width="820"></div>
+
+## New in 0.3
+
+- **It finds your language.** Get two or more languages, press **Automatic** in the settings, and speak any of them. Pause for
+  a second or two before you change to another one.
+- **Click a word to hear it.** Recordings and videos play from there, and the word being said turns red.
+- **Words lock in one by one.** They appear grey while they may still change, then turn solid.
+- **Written while you go on speaking.** After a short press of the keys, each sentence is typed as soon as you pause.
+- **No "um".** Sounds like "um" and small words said twice by mistake are left out in 12 languages. A switch in the settings
+  turns this off.
+- **Made for slow computers.** The app uses about half the processor time while it listens, and the text is there sooner after
+  you let go.
 
 ## Download
 
@@ -104,7 +117,7 @@ twice as long. blood-stt runs five kinds of models and knows more languages. The
 [`bench/results`](bench/results), and [`bench/race.py`](bench/race.py) produced them.
 
 The number for the Windows app is what Task Manager showed while the app listened with its window minimized: four readings
-from 9.8 to 14.2 MB. With the window open, all memory that Windows sets aside for it was about 28 MB. The two ways of
+from 9.8 to 14.2 MB, taken with version 0.2. With the window open, all memory that Windows sets aside for it was about 28 MB. The two ways of
 counting cannot be compared with each other, or with the table above.
 
 <details>
@@ -158,7 +171,8 @@ there means little. Chinese and Khmer are counted in letters.
 
 ## Limits
 
-- It does not find out which language is spoken. You choose it.
+- Which language is spoken is found out on Windows only, among those you have. A word or two may be too little to tell.
+- What you say into the microphone is not kept as sound, so only recordings and videos can be heard again.
 - It does not tell speakers apart.
 - It makes mistakes, mostly with names and in noise. Read the text before you rely on it.
 
@@ -186,6 +200,7 @@ Found a mistake, or want your language? [Open an issue](https://github.com/Sadde
 
 - [Telegram](https://github.com/TelegramMessenger) trained the models, and [dkaraush](https://github.com/dkaraush) wrote
   [TinyASR](https://github.com/dkaraush/tinyasr), which this engine follows.
+- [tinylid](https://github.com/dkaraush/tinyasr), from the same project, tells the languages apart.
 - [Silero VAD](https://github.com/snakers4/silero-vad) finds where somebody speaks.
 - [Blood](https://github.com/anomalyco/blood) is made by [Anomaly](https://github.com/anomalyco).
 
