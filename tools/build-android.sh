@@ -8,7 +8,7 @@
 # trying out only. An update has to be signed with the same key as the version before it.
 set -eu
 cd "$(dirname "$0")/.."
-version=0.4.0 number=5
+version=0.4.0 number=6
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"

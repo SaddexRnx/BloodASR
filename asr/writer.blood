@@ -252,10 +252,10 @@ fn offer(mut best: Vec<Step>, s: Step) {
     best[at] = s
 }
 
-/// The likeliest text of all, following the DRAFTS best at every frame.
-fn Writer.search(w: Writer, heard: [f32]) -> Vec<Token> {
+/// The likeliest text of all, following the DRAFTS best at every frame, and ln of how likely it is.
+fn Writer.search(w: Writer, heard: [f32]) -> (Vec<Token>, f32) {
     let frames = heard.len() / WIDTH
-    if frames == 0 { return [] }
+    if frames == 0 { return ([], 0.0) }
     let outs = w.out.outs
     // Drafts waiting at each frame, and those past the last.
     let at: Vec<Vec<Draft>> = []
@@ -293,7 +293,7 @@ fn Writer.search(w: Writer, heard: [f32]) -> Vec<Token> {
         for d in move now { gather_draft(mut at[i + 1], move d) }
     }
     prune(mut at[frames])
-    at[frames][0].tokens.clone()
+    (at[frames][0].tokens.clone(), at[frames][0].score)
 }
 
 /// The text of what was heard (rows of HEARD numbers, 25 a second).
@@ -305,10 +305,18 @@ pub fn Writer.write(w: Writer, move encoded: Vec<f32>) -> Vec<Token> {
     let heard = Vec.filled(encoded.len() / HEARD * WIDTH, 0.0f32)
     w.from_heard.apply(encoded, mut heard)
     encoded = []
-    let searched = w.search(heard)
+    let (searched, _) = w.search(heard)
     if !has_gap(searched, heard.len() / WIDTH) { return searched }
     let straight = w.straight(heard)
     if lost(searched, straight) >= LOST { straight } else { searched }
+}
+
+/// How many tokens the language of this writer finds in what was heard, and ln of how likely that text is.
+pub fn Writer.fit(w: Writer, move encoded: Vec<f32>) -> (u64, f32) {
+    let heard = Vec.filled(encoded.len() / HEARD * WIDTH, 0.0f32)
+    w.from_heard.apply(encoded, mut heard)
+    let (tokens, score) = w.search(heard)
+    (tokens.len(), score)
 }
 
 /// Tokens left out before the straight text is taken, and frames within which a token counts as written.

@@ -87,6 +87,7 @@ final class Page implements Mic.Listener, Engine.Listener {
         boolean busy = live || reading;
         tools.setVisibility(busy || note.words.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         name.setText(live ? "Listening" : note.name().isEmpty() ? "No words" : note.name());
+        name.setLineSpacing(0, Word.goesLeft(name.getText()) ? 0.8f : 1);
         String length = note.seconds < 60 ? Math.round(note.seconds) + " seconds" : Look.minutes(note.seconds) + " minutes";
         about.setText(live ? note.words.isEmpty() && open.isEmpty() ? "Speak now" : Look.minutes(note.seconds) : reading ? "Writing it down" : note.words.isEmpty() ? "Nobody speaks in this recording" : length);
     }
@@ -388,6 +389,8 @@ final class Page implements Mic.Listener, Engine.Listener {
                 b.append(w.text);
             }
             words = list;
+            // Arabic letters bring their own room between the lines
+            setLineSpacing(0, Word.goesLeft(b + sure + may) ? 0.86f : 1.25f);
             String rest = sure + may;
             if (!rest.isEmpty()) {
                 if (b.length() > 0) b.append(Word.gap(rest));

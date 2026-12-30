@@ -51,6 +51,7 @@ final class Engine {
     /** what: 0 more will come, 1 the same from a microphone, 2 that was all. */
     private static native byte[] hear(long desk, short[] sound, int what);
     private static native byte[] which(long desk, String folder, short[] sound, String among, float least);
+    private static native byte[] fit(long desk, short[] sound);
 
     /** What was heard so far. `open` may still change, except for its first `steady` letters. */
     interface Listener { void heard(List<Word> words, String open, int steady, boolean over); void failed(); }
@@ -80,13 +81,15 @@ final class Engine {
     private int base;
     /** Samples that came, and those that the language in use has heard. What it missed is added to its times. */
     private long came, fed;
-    /** While it is not known which language is spoken: the sound since then, and how much speech was asked about. */
-    private List<short[]> held;
+    /** The sound since the last pause, the words before it, and whether its language is still to be found out. */
+    private final List<short[]> phrase = new ArrayList<>();
+    private int phraseBase;
+    private boolean deciding;
     private float asked;
-    /** The last two seconds, to notice when somebody goes on in another language without a pause. */
+    /** The last seconds. In the last two one notices that somebody went on in another language without a pause. */
     private short[] recent = new short[0];
-    private static final int WINDOW = 32000;
-    private long looked;
+    private static final int WINDOW = 32000, RECENT = 3 * WINDOW;
+    private long looked, checked;
 
     /** Begins to listen: `live` to a microphone, otherwise to a recording. */
     Engine(Context context, boolean live, Listener listener) {
@@ -103,7 +106,7 @@ final class Engine {
             if (desk == 0) { fail(); return; }
             for (String l : among) desk(l);
             begin(desk, live, live && Languages.is(c, "tidy", true));
-            if (among.size() > 1) held = new ArrayList<>();
+            deciding = among.size() > 1;
         });
     }
 
@@ -150,21 +153,30 @@ final class Engine {
         }
         came += sound.length;
         try {
-            if (held != null) {
-                held.add(sound);
-                if (!follow(over) && !over) { next(); return; }
-                sound = join(held);
-                held = null;
-                asked = 0;
-            }
-            if (live) { List<short[]> two = new ArrayList<>(); two.add(recent); two.add(sound); recent = end(join(two), WINDOW); }
+            boolean many = among.size() > 1;
             String before = open;
-            int had = words.size();
-            if (changed(sound, over)) { before = ""; sound = recent; }
+            if (many) phrase.add(sound);
+            if (live) { List<short[]> two = new ArrayList<>(); two.add(recent); two.add(sound); recent = end(join(two), RECENT); }
+            if (deciding) {
+                if (!decide(over) && !over) { next(); return; }
+                deciding = false;
+                checked = came;
+                asked = 0;
+                sound = join(phrase);
+            } else if (many && live && changed(sound, over)) { before = ""; sound = recent; phrase.clear(); phrase.add(sound); phraseBase = words.size(); checked = came; }
             if (!write(sound, over ? 2 : live ? 1 : 0)) { fail(); return; }
-            int steady = same(before, open);
             // after a pause the next sentence may be in another language
-            if (live && among.size() > 1 && words.size() > had && open.isEmpty() && !over) held = new ArrayList<>();
+            if (many && live && (over || open.isEmpty() && words.size() > phraseBase)) {
+                putRight(true);
+                phrase.clear();
+                phraseBase = words.size();
+                deciding = true;
+            } else if (many && live && came - checked >= 11200 && (size(phrase) < 4 * 16000 || open.isEmpty())) {
+                // a wrong start shows soon: a language that does not fit often finds no words at all
+                checked = came;
+                if (putRight(false)) before = "";
+            } else if (many && size(phrase) > 20 * 16000) { short[] rest = end(join(phrase), 20 * 16000); phrase.clear(); phrase.add(rest); }
+            int steady = same(before, open);
             List<Word> all = new ArrayList<>(words);
             String may = open;
             screen.post(() -> { if (now == this) listener.heard(all, may, steady, over); });
@@ -191,12 +203,21 @@ final class Engine {
 
     /** Turns to another language if the last two seconds are surely in it. They are written once more then. */
     private boolean changed(short[] sound, boolean over) throws JSONException {
-        if (!live || among.size() < 2 || recent.length < WINDOW || came - looked < 11200 && !over) return false;
+        // a shorter phrase is looked at as a whole, by `putRight`
+        int size = Math.min(size(phrase), recent.length);
+        if (size < 2 * WINDOW || came - looked < 11200 && !over) return false;
         looked = came;
-        String[] said = ask(recent, 1.2f);
+        String[] said = ask(end(recent, WINDOW), 1.2f);
         if (said.length < 3 || said[2].equals(language) || Float.parseFloat(said[1]) < 0.9f) return false;
-        double from = (came - WINDOW) / 16000.0;
-        // the old language says its last words; those from the last two seconds were not in it
+        // it may have begun earlier: back to where the sound was in another language
+        int back = WINDOW;
+        for (; back + 24000 <= size; back += 24000) {
+            String[] then = ask(java.util.Arrays.copyOfRange(recent, recent.length - back - 24000, recent.length - back), 0.5f);
+            if (then.length < 3 || !then[2].equals(said[2])) break;
+        }
+        recent = end(recent, back);
+        double from = (came - back) / 16000.0;
+        // the old language says its last words, up to there
         write(sound, 2);
         while (words.size() > base && (words.get(words.size() - 1).from + words.get(words.size() - 1).to) / 2 > from) words.remove(words.size() - 1);
         turnTo(said[2]);
@@ -227,25 +248,59 @@ final class Engine {
 
     private void fail() { screen.post(() -> { if (now == this) { now = null; listener.failed(); } }); }
 
-    /** Asks which language is in the held sound, and turns to it. False if it takes more speech to tell. */
-    private boolean follow(boolean over) {
-        short[] sound = join(held);
-        String[] said = ask(sound, over ? 0 : live ? 1 : asked > 0 ? 3 : 1.5f);
-        float seconds = Float.parseFloat(said[0]), share = Float.parseFloat(said[1]);
+    /** Finds out in which language the phrase begins. False if there is not enough of it yet. */
+    private boolean decide(boolean over) {
+        short[] sound = join(phrase);
+        String[] said = ask(sound, 0.25f);
+        float seconds = Float.parseFloat(said[0]);
         if (said.length < 3) {
             // nobody speaks: only the last second is worth keeping
-            if (seconds == 0 && live) { held.clear(); held.add(end(sound, 16000)); }
+            if (seconds == 0 && live) { phrase.clear(); phrase.add(end(sound, 16000)); }
             return false;
         }
-        // while somebody speaks the best guess is enough to begin with: `changed` puts it right
-        if (!live && share < 0.9 && !over && seconds < 3) { asked = seconds; return false; }
-        if (!said[2].equals(language) && share >= (live ? 0.6 : 0.7)) {
-            // what was written stays; the other language begins with the sound that is held
-            turnTo(said[2]);
-            held.add(0, end(recent, 16000));
-        }
+        // a short phrase is judged when no more of it comes
+        boolean more = live && seconds < 1 && seconds > asked + 0.05f;
+        asked = seconds;
+        if (more && !over) return false;
+        String best = best(said, sound, 0);
+        if (!best.equals(language)) turnTo(best);
         return true;
     }
+
+    /** Hears the phrase again to see if its language was right. If not, it is written in the right one: true then. */
+    private boolean putRight(boolean whole) throws JSONException {
+        short[] sound = join(phrase);
+        if (sound.length > 10 * 16000) return false;
+        String[] said = ask(sound, 0.25f);
+        if (said.length < 3) return false;
+        String best = best(said, sound, whole ? 1 : 2);
+        if (best.equals(language)) return false;
+        while (words.size() > phraseBase) words.remove(words.size() - 1);
+        turnTo(best);
+        write(sound, whole ? 2 : 1);
+        return true;
+    }
+
+    /**
+     * The language that fits the sound best. The finder alone is often wrong about a second of speech. So each
+     * likely language writes it down too: one that does not fit finds few words, or is not sure of them.
+     * Another one than now has to be better by `least`.
+     */
+    private String best(String[] said, short[] sound, double least) {
+        String best = language;
+        double most = Double.NEGATIVE_INFINITY;
+        for (int i = 1; i + 1 < said.length && (i < 9 || said[i + 1].equals(language)); i += 2) {
+            long d = desk(said[i + 1]);
+            byte[] text = d == 0 ? null : fit(d, sound);
+            if (text == null) continue;
+            String[] f = new String(text, StandardCharsets.UTF_8).split(" ");
+            double value = Double.parseDouble(f[1]) + 0.7 * Double.parseDouble(f[0]) + 2 * Math.log(Double.parseDouble(said[i]) + 0.001) + (said[i + 1].equals(language) ? least : 0);
+            if (value > most) { most = value; best = said[i + 1]; }
+        }
+        return best;
+    }
+
+    private static int size(List<short[]> list) { int n = 0; for (short[] s : list) n += s.length; return n; }
 
     /** How many letters of the open words, in whole words, are the same as the last time. */
     private static int same(String old, String now) {

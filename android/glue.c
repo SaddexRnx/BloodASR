@@ -59,12 +59,20 @@ JAVA(jbyteArray, hear)(JNIEnv *env, jclass c, jlong desk, jshortArray sound, jin
 }
 
 JAVA(jbyteArray, which)(JNIEnv *env, jclass c, jlong desk, jstring folder, jshortArray sound, jstring among, jfloat least) {
-    uint8_t out[256];
+    uint8_t out[1024];
     const char *f = (*env)->GetStringUTFChars(env, folder, NULL), *a = (*env)->GetStringUTFChars(env, among, NULL);
     jshort *s = (*env)->GetShortArrayElements(env, sound, NULL);
     uint32_t n = s ? asr_which((uint64_t)desk, (const uint8_t *)f, strlen(f), s, (size_t)(*env)->GetArrayLength(env, sound), (const uint8_t *)a, strlen(a), least, out, sizeof out) : 0;
     if (s) (*env)->ReleaseShortArrayElements(env, sound, s, JNI_ABORT);
     (*env)->ReleaseStringUTFChars(env, folder, f);
     (*env)->ReleaseStringUTFChars(env, among, a);
+    return bytes(env, out, n);
+}
+
+JAVA(jbyteArray, fit)(JNIEnv *env, jclass c, jlong desk, jshortArray sound) {
+    uint8_t out[64];
+    jshort *s = (*env)->GetShortArrayElements(env, sound, NULL);
+    uint32_t n = s ? asr_fit((uint64_t)desk, s, (size_t)(*env)->GetArrayLength(env, sound), out, sizeof out) : 0;
+    if (s) (*env)->ReleaseShortArrayElements(env, sound, s, JNI_ABORT);
     return bytes(env, out, n);
 }
