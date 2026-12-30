@@ -1,0 +1,28 @@
+# When a release is published, builds the file for each language and adds them to it.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          pip install --break-system-packages -q numpy
+      - name: Build
+        run: tools/release.sh out
+      - name: Try one
+        run: out/bloodasr-en-linux-x64 bench/atoms.wav | grep "Everything in the universe is made of matter"
+      - name: Add the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" out/* --clobber
