@@ -1,0 +1,40 @@
+name: mac
+on:
+  push:
+    branches: [mac]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # The speech engine on an Apple processor. The window and the keys come later.
+  engine:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Unit tests
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu
+          sed -i '' 's/VNNI: bool = .*/VNNI: bool = false/' asr/build_kind.blood
+          blood test
+      - name: Get a model
+        run: |
+          python3 -m venv v && v/bin/pip install -q numpy
+          base=https://raw.githubusercontent.com/dkaraush/tinyasr/main/models
+          curl -fsSL "$base/en-ru-uk.tzf.gz" | gunzip > pack.tzf
+          curl -fsSL "$base/silero_vad.onnx.gz" | gunzip > silero_vad.onnx
+          v/bin/python tools/convert.py pack.tzf silero_vad.onnx en en.asr
+      - name: Write down a recording
+        run: |
+          blood build asr.main -o bloodasr --opt 3
+          ls -l bloodasr
+          ./bloodasr squeeze en.asr en.small
+          for i in 1 2 3; do /usr/bin/time -l ./bloodasr --model en.small bench/atoms.wav > text.txt 2> time.txt; grep -E "real|maximum resident|peak" time.txt; done
+          cat text.txt
+          grep -q "Everything in the universe is made of matter" text.txt
