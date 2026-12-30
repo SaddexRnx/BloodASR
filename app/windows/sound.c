@@ -96,14 +96,15 @@ void asr_mic_close(void) {
     level = 0;
 }
 
-typedef struct { IMFSourceReader *reader; IMFMediaBuffer *left; DWORD at, channels; int over; } Sound;
+// `time` is when the stretch in `left` begins, in units of 100 ns.
+typedef struct { IMFSourceReader *reader; IMFMediaBuffer *left; DWORD at, channels; int over; LONGLONG time; } Sound;
 
 // Gets the next stretch of sound into `left`. 0 if the file is damaged.
 static int next(Sound *s) {
     while (!s->left && !s->over) {
         DWORD flags = 0;
         IMFSample *sample = NULL;
-        if (FAILED(IMFSourceReader_ReadSample(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, NULL, &sample))) { s->over = 1; return 0; }
+        if (FAILED(IMFSourceReader_ReadSample(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, &s->time, &sample))) { s->over = 1; return 0; }
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) s->over = 1;
         if (!sample) continue;
         IMFSample_ConvertToContiguousBuffer(sample, &s->left);
@@ -180,3 +181,104 @@ void asr_sound_close(uint64_t sound) {
     if (s->reader) IMFSourceReader_Release(s->reader);
     free(s);
 }
+
+// Hearing a recording again: a thread reads it and hands it to the loudspeaker, four short pieces ahead.
+#define AHEAD 4
+static struct { char path[4096]; size_t len; float from; } play;
+static HANDLE play_thread;
+static volatile LONG playing;
+static volatile float play_at = -1;
+
+// Goes to `from` seconds. Files can only be entered at certain places, so what lies before is read and dropped.
+static void go_to(Sound *s, float from, uint32_t hz) {
+    static const GUID TIME = {0};
+    PROPVARIANT v = {.vt = VT_I8, .hVal.QuadPart = (LONGLONG)(from * 1e7)};
+    LONGLONG want = v.hVal.QuadPart;
+    if (s->left) { IMFMediaBuffer_Release(s->left); s->left = NULL; }
+    s->over = 0;
+    if (FAILED(IMFSourceReader_SetCurrentPosition(s->reader, &TIME, &v))) return;
+    while (playing && next(s) && s->left) {
+        DWORD bytes = 0;
+        IMFMediaBuffer_GetCurrentLength(s->left, &bytes);
+        LONGLONG frames = bytes / 4 / s->channels, skip = (want - s->time) * hz / 10000000;
+        if (skip < frames) { s->at = skip > 0 ? (DWORD)skip : 0; return; }
+        IMFMediaBuffer_Release(s->left);
+        s->left = NULL;
+    }
+}
+
+static DWORD WINAPI play_loop(void *unused) {
+    (void)unused;
+    uint32_t hz = 0;
+    float seconds, end = -1;
+    HWAVEOUT out = NULL;
+    HANDLE done = CreateEventW(NULL, FALSE, FALSE, NULL);
+    Sound *s = (Sound *)(uintptr_t)asr_sound_open((const uint8_t *)play.path, play.len, &hz, &seconds);
+    if (s) {
+        WAVEFORMATEX f = {WAVE_FORMAT_PCM, 1, hz, hz * 2, 2, 16, 0};
+        size_t size = hz / 10;
+        float *x = malloc(size * sizeof *x);
+        int16_t *y = malloc(size * AHEAD * 2);
+        WAVEHDR h[AHEAD] = {0};
+        go_to(s, play.from, hz);
+        if (x && y && waveOutOpen(&out, WAVE_MAPPER, &f, (DWORD_PTR)done, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) end = -2;
+        else if (x && y) {
+            for (int i = 0; i < AHEAD; i++) {
+                h[i] = (WAVEHDR){.lpData = (LPSTR)(y + size * i), .dwBufferLength = (DWORD)size * 2};
+                waveOutPrepareHeader(out, &h[i], sizeof h[i]);
+                h[i].dwFlags |= WHDR_DONE;
+            }
+            for (int over = 0, waiting = 1; playing && (!over || waiting);) {
+                waiting = 0;
+                for (int i = 0; i < AHEAD; i++) {
+                    if (h[i].dwFlags & WHDR_DONE && !over) {
+                        int32_t n = asr_sound_read((uint64_t)(uintptr_t)s, x, size);
+                        if (n <= 0) { over = 1; break; }
+                        for (int32_t k = 0; k < n; k++) y[size * i + k] = (int16_t)(fmaxf(-1, fminf(1, x[k])) * 32767);
+                        h[i].dwBufferLength = (DWORD)n * 2;
+                        h[i].dwFlags &= ~WHDR_DONE;
+                        waveOutWrite(out, &h[i], sizeof h[i]);
+                    }
+                    if (!(h[i].dwFlags & WHDR_DONE)) waiting = 1;
+                }
+                MMTIME t = {.wType = TIME_SAMPLES};
+                if (waveOutGetPosition(out, &t, sizeof t) == MMSYSERR_NOERROR && t.wType == TIME_SAMPLES) play_at = play.from + (float)t.u.sample / hz;
+                WaitForSingleObject(done, 50);
+            }
+            waveOutReset(out);
+            for (int i = 0; i < AHEAD; i++) waveOutUnprepareHeader(out, &h[i], sizeof h[i]);
+            waveOutClose(out);
+        }
+        free(x);
+        free(y);
+        asr_sound_close((uint64_t)(uintptr_t)s);
+    }
+    CloseHandle(done);
+    play_at = end;
+    asr_wake();
+    return 0;
+}
+
+void asr_play_stop(void) {
+    if (!play_thread) return;
+    playing = 0;
+    WaitForSingleObject(play_thread, 3000);
+    CloseHandle(play_thread);
+    play_thread = NULL;
+}
+
+// Plays a recording from `from` seconds on.
+void asr_play(const uint8_t *path, size_t len, float from) {
+    asr_play_stop();
+    if (len > sizeof play.path) return;
+    memcpy(play.path, path, len);
+    play.len = len;
+    play.from = max(0, from);
+    play_at = play.from;
+    playing = 1;
+    play_thread = CreateThread(NULL, 0, play_loop, NULL, 0, NULL);
+    if (!play_thread) play_at = -1;
+}
+
+// The second that is heard now, or -1 if nothing is playing, -2 if there is no loudspeaker.
+float asr_play_at(void) { return play_at; }

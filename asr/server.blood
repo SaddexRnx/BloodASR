@@ -82,7 +82,7 @@ fn reply(v: Voice, language: str, desk: std.sync.Mutex<Desk>, port: u16, r: Requ
     let done = desk.with { mut d =>
         if first { d.take = Take.new() }
         d.take.add(r.body)
-        let made: Option<(Vec<Word>, str)> = if live { try v.live(mut d.take) } else { try finished(v, mut d.take, last) }
+        let made: Option<(Vec<Word>, str)> = if live { try v.live(mut d.take, std.sync.Atomic.new(true)) } else { try finished(v, mut d.take, last) }
         made
     }
     let .Some((words, open)) = done else { return ("500 Internal Server Error", "text/plain", "The model could not be read. Start the program again.") }
@@ -95,7 +95,7 @@ fn reply(v: Voice, language: str, desk: std.sync.Mutex<Desk>, port: u16, r: Requ
     ("200 OK", "application/json", out)
 }
 
-fn finished(v: Voice, mut take: Take, last: bool) -> (Vec<Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } { (v.write_down(mut take, last)?, "") }
+fn finished(v: Voice, mut take: Take, last: bool) -> (Vec<Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } { (if last { v.finish(mut take)? } else { v.write_down(mut take, false)? }, "") }
 
 test "only our own page is let in" {
     assert from_our_page("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n", 8080)

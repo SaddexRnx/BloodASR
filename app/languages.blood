@@ -6,6 +6,11 @@ struct Language { code: str, name: str, own: str, at: str, size: u64, hash: str 
 
 const RELEASE: str = "https://github.com/SaddexRnx/BloodASR/releases/download/v0.1.0"
 
+/// What tells one language from another. It lies in this project, as TinyASR published it.
+const FINDER: str = "https://raw.githubusercontent.com/SaddexRnx/BloodASR/88e8b2333434aa7f0787ea389495a3f0370b52bd/models/languages.bin"
+const FINDER_SIZE: u64 = 4443098
+const FINDER_HASH: str = "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
+
 fn languages() -> Vec<Language> {
     [
         Language { code: "ar", name: "Arabic", own: "العربية", at: "1617361-31961116", size: 30343756, hash: "357bcefbea829fe0c2620d8838c7f8cc96dc98f685063cc859190dc889037c5e" },

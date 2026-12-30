@@ -16,7 +16,7 @@ const SIDE: f32 = 236.0
 
 /// What a click does.
 @derive(Copy, Eq)
-enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Settings, Language { at: u64 }, Keys { choice: u32 }, AtLogin, Small, Big, Hide, Stop, StopFile }
+enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Settings, Language { at: u64 }, Keys { choice: u32 }, AtLogin, Play, Quiet, Seek, Para { at: u64 }, Auto, Tidy, Small, Big, Hide, Stop, StopFile }
 
 /// A place that can be clicked.
 struct Spot { x: f32, y: f32, w: f32, h: f32, act: Act }
@@ -49,6 +49,14 @@ fn Page.button(mut p: Page, x: f32, y: f32, w: f32, h: f32, text: str, coat: Coa
         .Dark => p.canvas.fill(x, y, w, h, h / 2.0, if on { PICKED } else { WHITE })
     }
     p.canvas.write(x, y + (h - 23.0) / 2.0, w, text, Ink { size: 15.0, bold: !(coat is .Framed), color, middle: true, one_line: true })
+}
+
+/// A line that can be turned on and off.
+fn Page.switch(mut p: Page, x: f32, y: f32, on: bool, text: str, act: Act) needs { System } {
+    let _ = p.spot(x, y, 420.0, 30.0, act)
+    p.canvas.fill(x, y + 2.0, 42.0, 24.0, 12.0, if on { RED } else { FAINT })
+    p.canvas.fill(if on { x + 21.0 } else { x + 3.0 }, y + 5.0, 18.0, 18.0, 9.0, WHITE)
+    p.canvas.write(x + 56.0, y + 2.0, 420.0, text, Ink {})
 }
 
 fn Page.width_of(p: Page, text: str, size: f32, bold: bool) -> f32 needs { System } { p.canvas.measure(4000.0, text, Ink { size, bold }).0 }

@@ -1,0 +1,110 @@
+namespace app
+
+// What people say without meaning to: "um", and small words said twice while they think. Only sounds that
+// are never a word in that language are left out ("um" is one in German and Portuguese), and only words
+// that nobody repeats on purpose.
+
+/// Sounds that mean nothing, for each language.
+fn sounds_of(language: str) -> str {
+    match language {
+        "en" => " um umm uh uhh uhm erm "
+        "ar" => " امم اممم "
+        "fr" => " euh euhh heu "
+        "de" => " äh ähm ähh öh öhm "
+        "it" => " ehm uhm mmh "
+        "es" => " ehm emm "
+        "pt" => " hmm ahn "
+        "ru" => " э ээ эээ эм эмм "
+        "uk" => " е-е ем емм ее "
+        "pl" => " yyy yy eee "
+        "cs" => " ehm eee ééé hmm "
+        "sk" => " ehm eee ééé hmm "
+        "tr" => " ıı ııı ııh "
+        "az" => " ıı ııı "
+        _ => ""
+    }
+}
+
+/// Small words that are said twice only by mistake.
+fn small_words_of(language: str) -> str {
+    match language {
+        "en" => " i the a an and to of in it we they but if for with at my your was i'm it's "
+        "ar" => " في من على إلى الى أن ان أنا انا هذا هذه مع عن "
+        "fr" => " je le la les un une et de du des à il elle on que qui dans c'est "
+        "de" => " ich und ein eine zu mit in im ist es wir den dem "
+        "it" => " io il lo la un una e di che in con è per "
+        "es" => " el la los las un una y de que en con es yo por para "
+        "pt" => " eu o a os as um uma e de do da em com é por para "
+        "ru" => " я и в на с по к у он мы это что "
+        "uk" => " я і й в у на з по він ми це що "
+        "pl" => " ja i w na z to do że się jest "
+        "cs" => " já a v na s z to do že se je "
+        "sk" => " ja a v na s z to do že sa je "
+        _ => ""
+    }
+}
+
+/// A word without the marks around it, in small letters.
+fn bare(w: str) -> str {
+    let out = w.lower()
+    for mark in [".", ",", "?", "!", "…", ";", ":", "\"", "،", "؟", "؛"] { out = out.replace(mark, "") }
+    out
+}
+
+fn with_large_start(w: str) -> str {
+    let end: u64 = 1
+    while end < w.len() && !std.text.is_char_boundary(w, end) { end += 1 }
+    if w.len() == 0 { "" } else { "${w[0..end].upper()}${w[end..w.len()]}" }
+}
+
+/// Puts the next words behind the ones that are there, without what was not meant.
+fn add_tidy(mut all: Vec<asr.Word>, more: [asr.Word], language: str) {
+    let (sounds, small) = (sounds_of(language), small_words_of(language))
+    let large = false
+    for w in more {
+        let b = bare(w.text)
+        let n = all.len()
+        let empty = b.len() > 0 && sounds.contains(" $b ")
+        let again = !empty && n > 0 && b.len() > 0 && small.contains(" $b ") && !asr.ends_sentence(all[n - 1].text) && bare(all[n - 1].text) == b
+        if again {
+            // the second one stays: it goes on with the sentence
+            all[n - 1].text = if all[n - 1].text != all[n - 1].text.lower() { with_large_start(w.text) } else { w.text.clone() }
+            all[n - 1].to = w.to
+            continue
+        }
+        if empty {
+            large = large || w.text != w.text.lower()
+            // "I think so, um." ends the sentence all the same
+            if asr.ends_sentence(w.text) && n > 0 && !asr.ends_sentence(all[n - 1].text) {
+                let end = w.text[w.text.len() - 1..w.text.len()].clone()
+                if end == "." || end == "?" || end == "!" { all[n - 1].text = "${without_comma(all[n - 1].text)}$end" }
+                large = false
+            }
+            continue
+        }
+        all.push(asr.Word { text: if large { with_large_start(w.text) } else { w.text.clone() }, from: w.from, to: w.to })
+        large = false
+    }
+}
+
+fn without_comma(w: str) -> str { if w.ends_with(",") { w[0..w.len() - 1].clone() } else { w.clone() } }
+
+fn tidied(text: str, language: str) -> str {
+    let all: Vec<asr.Word> = []
+    let words = [asr.Word { text: t.clone(), from: 0.0, to: 0.0 } for t in text.split(" ")]
+    add_tidy(mut all, words, language)
+    asr.as_text(all)
+}
+
+test "what was not meant is left out" {
+    assert tidied("Um, the the meeting is, uh, on Monday.", "en") == "The meeting is, on Monday."
+    assert tidied("I, I think so, um.", "en") == "I think so."
+    assert tidied("Euh, je je pense.", "fr") == "Je pense."
+    assert tidied("أنا أنا في في البيت", "ar") == "أنا في البيت"
+}
+
+test "what was meant stays" {
+    for (text, language) in [("Er geht um das Haus.", "de"), ("Um homem.", "pt"), ("No, no, very very good.", "en"), ("Where is it? It is here.", "en"), ("شوي شوي", "ar"), ("orang orang", "id")] {
+        assert tidied(text, language) == text
+    }
+}

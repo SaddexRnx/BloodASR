@@ -1,7 +1,7 @@
 namespace asr
 
 const USAGE: str = """
-BloodASR 0.2.0: speech to text on this computer.
+BloodASR 0.3.0: speech to text on this computer.
 
   bloodasr                  opens a page: speak, or drop a recording or a video on it
   bloodasr sound.wav        prints what is said (16 kHz, one channel, 16 bits)
@@ -23,7 +23,7 @@ pub fn main() -> u8 {
 
 fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.tasks.Tasks } fails { BadModel, WrongSound, std.sys.IoError, std.Malformed } {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "--version") {
-        std.sys.Stdio.write_out(if args[0] == "--version" { "0.2.0\n" } else { USAGE })?
+        std.sys.Stdio.write_out(if args[0] == "--version" { "0.3.0\n" } else { USAGE })?
         return 0
     }
     if args.len() == 3 && args[0] == "squeeze" {
@@ -35,6 +35,8 @@ fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.s
         return 0
     }
     if args.len() == 3 && args[0] == "list" { return write_list(args[1], args[2])? }
+    if args.len() == 3 && args[0] == "live" { return write_live(args[1], args[2])? }
+    if args.len() == 4 && args[0] == "languages" { return tell_languages(args[1], args[2], args[3].split(","))? }
     let own = own_model()
     let rest = args.view_of()
     if args.len() >= 2 && args[0] == "--model" {
@@ -112,5 +114,47 @@ fn write_list(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.
         std.sys.Stdio.write_out("$path\t${as_text(words)}\n")?
     }
     std.sys.Stdio.eprintln("open ${(t1 - t0) / 1000000} ms, ${samples / 16000} s of sound in ${busy / 1000000} ms: ${samples.to_f64() * 62500.0 / busy.to_f64()} times as fast as speech")
+    0
+}
+
+/// For tests: which of `among` is spoken in every file of a list (raw samples), one line each.
+fn tell_languages(finder: str, list: str, among: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {
+    for path in std.sys.Fs.read_text(list)?.lines() {
+        let take = Take.new()
+        take.add(read_some(path, 0, READ)?)
+        let start = std.perf.now_ns()
+        let all = which_language(finder, take.sound, among)?
+        let took = (std.perf.now_ns() - start) / 1000000
+        let out = "$path\t$took"
+        for g in all { out.push("\t${g.language} ${g.share}") }
+        std.sys.Stdio.write_out("$out\n")?
+    }
+    0
+}
+
+/// For tests: every file of a list as if it were spoken now, 0.2 s and as much as each step took at a time.
+/// One line each: how long the last words took after the end, and the words.
+fn write_live(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {
+    let v = Voice.open(ready_place(Place.file(model)?)?)?
+    let go = std.sync.Atomic.new(true)
+    for path in std.sys.Fs.read_text(list)?.lines() {
+        let sound = read_some(path, 0, READ)?
+        let take = Take.new()
+        let words: Vec<Word> = []
+        let (at, step) = (0u64, 6400u64)
+        while at < sound.len() {
+            let to = std.num.min(at + step, sound.len())
+            take.add(sound[at..to])
+            at = to
+            let start = std.perf.now_ns()
+            if at == sound.len() { break }
+            let (more, _) = v.live(mut take, go)?
+            for w in move more { words.push(w) }
+            step = 6400 + (std.perf.now_ns() - start) / 62500 * 2
+        }
+        let start = std.perf.now_ns()
+        for w in move v.finish(mut take)? { words.push(w) }
+        std.sys.Stdio.write_out("$path\t${(std.perf.now_ns() - start) / 1000000}\t${as_text(words)}\n")?
+    }
     0
 }
