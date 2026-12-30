@@ -2,7 +2,7 @@
 name: windows
 on:
   push:
-    paths: ["app/**", "asr/**", "tools/*windows*", ".github/workflows/windows.yml"]
+    paths: ["app/**", "asr/**", "tools/*windows*", "tools/try-text.c", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read

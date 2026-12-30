@@ -45,6 +45,8 @@ struct State {
     /// So many of them are in the other program already.
     typed: u64
     open: str
+    /// The open words up to this byte were the same the last time, so they will hardly change any more.
+    steady: u64
     levels: Vec<f32>
 
     /// The recording that is being written down: its name, length, how far, and how loud so far.
@@ -97,7 +99,7 @@ fn State.open(folder: str) -> State needs { System, std.sys.Fs } {
     let s = State {
         folder: folder.clone(), notes: all_notes(folder), words: [], paras: [], paras_width: 0.0, picked: "", shown: .Notes, scroll: 0.0, side_scroll: 0.0
         language: "", ready: false, share: .None, here: [], keys: 0, auto: false, learning: false, tidy: true
-        hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], typed: 0, open: "", levels: Vec.filled(LEVELS, 0.0f32)
+        hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], typed: 0, open: "", steady: 0, levels: Vec.filled(LEVELS, 0.0f32)
         file: .None, file_seconds: 0.0, file_at: 0.0, file_loud: [], file_words: [], file_path: "", can_play: false, heard_at: -1.0, followed: 0, message: "", saving: ""
     }
     for line in (std.sys.Fs.read_text(settings_path(folder)) ?? "").split("\n") {
@@ -426,6 +428,22 @@ fn State.keep(mut s: State, name: str, seconds: f32, took: u64, loud: [f32], mov
     if !kept { s.message = "The text could not be saved. Is the disk full?" }
 }
 
+/// How many bytes of `new` are words that `old` begins with too.
+fn same_words(old: str, new: str) -> u64 {
+    let (i, whole) = (0u64, 0u64)
+    let most = std.num.min(old.len(), new.len())
+    while i < most && old.byte(i) == new.byte(i) {
+        i += 1
+        if new.byte(i - 1) == ' ' { whole = i }
+    }
+    if i == new.len() && i == old.len() { i } else { whole }
+}
+
+test "words that stay the same are found" {
+    assert same_words("I want to go", "I want to going home") == 10
+    assert same_words("I want", "I want") == 6 && same_words("", "I") == 0 && same_words("We", "I") == 0
+}
+
 /// The first words of a text, as its name.
 fn name_of(words: [asr.Word]) -> str {
     let out = ""
@@ -468,6 +486,7 @@ fn State.hear(mut s: State, move n: News, signs: Signs) needs { System, std.sys.
         }
         .Heard { words, open } => {
             if s.tidy { add_tidy(mut s.sure, words, s.language) } else { for w in move words { s.sure.push(w) } }
+            s.steady = same_words(s.open, open)
             s.open = open
             // With no keys held, a sentence is written as soon as it is over.
             if s.hands_free && !s.ending { s.type_new() }
