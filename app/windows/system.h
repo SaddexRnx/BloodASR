@@ -9,6 +9,7 @@ enum { CLOSED = 1, SIZED, MOVED, PRESSED, RELEASED, WHEEL, KEY, HELD, LET_GO, SP
 typedef struct { uint32_t kind, window; int32_t x, y; uint32_t key; } Event;
 
 int32_t asr_start(void);
+uint32_t asr_build(void);
 int32_t asr_next(Event *e, uint32_t wait_ms);
 void asr_wake(void);
 void asr_quit(void);

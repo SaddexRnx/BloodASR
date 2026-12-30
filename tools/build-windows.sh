@@ -24,8 +24,10 @@ if x86_64-w64-mingw32-objdump -d --no-show-raw-insn "$work"/old/*.o | grep -qE '
     echo "The version for old processors holds an instruction they do not have." >&2
     exit 1
 fi
+# The time of the last change, such as 2612301458: a newer build takes the place of an older one.
+build=$(TZ=UTC git log -1 --date=format-local:%y%m%d%H%M --format=%cd)
 for f in start window text sound web; do
-    $cc -O2 -std=c17 -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -Wall -Wextra -Wno-missing-field-initializers -Wno-missing-braces \
+    $cc -O2 -std=c17 -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DBUILD="${build}u" -Wall -Wextra -Wno-missing-field-initializers -Wno-missing-braces \
         -include stdlib.h app/windows/$f.c -o "$work/$f.o"
 done
 # Two calls that Blood's runtime expects from its own Windows build.

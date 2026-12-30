@@ -13,7 +13,11 @@
 #define PILL_W 560
 #define PILL_H 104
 #define BAR 46
-enum { TRAY_ICON = WM_APP + 1, DO_SHOW, DO_OPEN, DO_SAVE, DO_QUIT, SECOND_START };
+enum { TRAY_ICON = WM_APP + 1, DO_SHOW, DO_OPEN, DO_SAVE, DO_QUIT, SECOND_START, WHICH_BUILD, MAKE_ROOM };
+
+#ifndef BUILD
+#define BUILD 1
+#endif
 
 static HWND window[WINDOWS];
 static CRITICAL_SECTION lock;
@@ -163,6 +167,8 @@ static LRESULT CALLBACK on_message(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (LOWORD(l) == WM_RBUTTONUP) tray_menu(h);
         return 0;
     case SECOND_START: tell(TRAY, 0, 0, 0, 1); return 0;
+    case WHICH_BUILD: return BUILD;
+    case MAKE_ROOM: tell(TRAY, 0, 0, 0, 3); return 0;
     case DO_SHOW:
         if (w == PILL) { if (l) place_pill(); ShowWindow(window[PILL], l ? SW_SHOWNOACTIVATE : SW_HIDE); }
         else if (l) { if (IsIconic(h)) ShowWindow(h, SW_RESTORE); ShowWindow(h, SW_SHOW); SetForegroundWindow(h); }
@@ -247,15 +253,35 @@ static DWORD WINAPI windows_thread(void *ready) {
     return 0;
 }
 
-// 1 if all is well, 0 if the app already runs; that one then shows its window.
+uint32_t asr_build(void) { return BUILD; }
+
+// Somebody opened this program while another one runs. Is that one older, it ends and this one takes its place.
+// Returns 1 if this one may go on.
+static int take_place(void) {
+    HWND other = FindWindowW(L"BloodASR", L"BloodASR");
+    if (!other) return 1;
+    DWORD who = 0;
+    DWORD_PTR build = 0;
+    GetWindowThreadProcessId(other, &who);
+    SendMessageTimeoutW(other, WHICH_BUILD, 0, 0, SMTO_ABORTIFHUNG, 1000, &build); // the first versions answer 0
+    if (build >= BUILD) { AllowSetForegroundWindow(who); PostMessageW(other, SECOND_START, 0, 0); return 0; }
+    HANDLE p = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, who);
+    if (p) {
+        // Texts are written in one go, so nothing is lost if an old one has to be stopped.
+        PostMessageW(other, MAKE_ROOM, 0, 0);
+        if (WaitForSingleObject(p, build ? 4000 : 0) != WAIT_OBJECT_0) TerminateProcess(p, 0);
+        DWORD ended = WaitForSingleObject(p, 4000);
+        CloseHandle(p);
+        if (ended == WAIT_OBJECT_0) return 1;
+    }
+    MessageBoxW(NULL, L"An older BloodASR is running as administrator, so this one cannot replace it.\n\nQuit it with a right click on its icon near the clock, or restart the computer. Then open this one again.", L"BloodASR", MB_ICONINFORMATION);
+    return 0;
+}
+
+// 1 if all is well, 0 if this program is to end at once.
 int32_t asr_start(void) {
     CreateMutexW(NULL, FALSE, L"Local\\BloodASR");
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        HWND other = FindWindowW(L"BloodASR", L"BloodASR");
-        DWORD who;
-        if (other) { GetWindowThreadProcessId(other, &who); AllowSetForegroundWindow(who); PostMessageW(other, SECOND_START, 0, 0); }
-        return 0;
-    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS && !take_place()) return 0;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InitializeCriticalSection(&lock);
     news = CreateEventW(NULL, FALSE, FALSE, NULL);

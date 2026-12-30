@@ -4,6 +4,7 @@ namespace app
 /// `mic_read`, `sound_*` and `get_*`: those lock what they share, or work on what they were handed.
 shareable extern service System {
     fn start() -> i32 = "asr_start"
+    fn build() -> u32 = "asr_build"
     fn next(mut e: Event, wait_ms: u32) -> i32 = "asr_next"
     fn wake() = "asr_wake"
     fn quit() = "asr_quit"
