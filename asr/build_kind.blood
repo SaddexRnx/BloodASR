@@ -7,3 +7,6 @@ pub const VNNI: bool = true
 /// Whether this build is for processors with AVX2, FMA and F16C. Without them, a "fused" multiply and add is
 /// done in software, 50 times slower than the two steps one after the other.
 pub const FUSED: bool = true
+
+/// Whether this build is for ARM processors that add four products of bytes at once, as phones since about 2018 do.
+pub const ARM: bool = false
