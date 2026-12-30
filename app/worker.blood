@@ -23,7 +23,7 @@ enum News {
 struct Signs { listen: std.sync.Atomic<bool>, stop_file: std.sync.Atomic<bool>, quit: std.sync.Atomic<bool> }
 
 /// A loudness value is taken this many times a second.
-const LOUD: u64 = 4
+const LOUD: u64 = 20
 
 /// Works through the jobs until the window closes the channel.
 fn work(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, signs: Signs, folder: str) needs { System, std.sys.Fs, std.tasks.Tasks } {

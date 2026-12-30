@@ -32,5 +32,19 @@ $lines = Get-Content $note.FullName -Encoding utf8
 "{0} s of sound in {1} ms" -f $lines[4], $lines[5]
 $text = (($lines | Select-Object -Skip 8 | ForEach-Object { ($_ -split "`t")[2] }) -join " ").Trim()
 $text
+
+# a look at the settings
+Add-Type -Namespace User -Name Mouse -MemberDefinition @"
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out System.Drawing.Rectangle r);
+"@ -ReferencedAssemblies System.Drawing.Primitives, System.Drawing
+$r = New-Object System.Drawing.Rectangle
+[User.Mouse]::GetWindowRect($app.MainWindowHandle, [ref]$r) | Out-Null
+[User.Mouse]::SetCursorPos($r.X + 80, $r.Height - 28) | Out-Null # a RECT holds edges: "Height" is the lower one
+[User.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+[User.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+Start-Sleep 1
+Take-Picture "$language-settings"
 Stop-Process $app
 if (-not $text.Contains($words)) { throw "The words are wrong" }

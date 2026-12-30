@@ -34,7 +34,9 @@ jobs:
         with: { name: BloodASR, path: out }
       - name: Fetch a language, write down a recording, take a picture
         shell: pwsh
-        run: tools/try-windows.ps1 out/BloodASR.exe bench/atoms.wav en "tiny particles called atoms"
+        run: |
+          tools/try-windows.ps1 out/BloodASR.exe bench/atoms.wav en "tiny particles called atoms"
+          tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: "*.png" }
