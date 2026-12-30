@@ -1,51 +1,65 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<title>BloodASR on the web</title>
-
-<meta name="description" content="Speak or open a recording, and read it. The engine runs inside your browser, so your sound never leaves your device.">
-<link rel="icon" href="mark.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<title>BloodASR in your browser</title>
+<meta name="description" content="Speak or open a recording, and read it. The engine runs inside your browser, in 23 languages, and your sound never leaves your device.">
+<link rel="canonical" href="https://bloodasr.sdxrnx.xyz/app/">
+<link rel="icon" href="../logo/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="app.css">
-</head>
-<body>
 <header>
-  <a href="https://bloodasr.sdxrnx.xyz" aria-label="BloodASR"><img src="logo.svg" alt="BloodASR" height="28"></a>
-  <label><span class="hidden">Language</span><select id="language"></select></label>
+  <a href="/" aria-label="BloodASR, the website"><img src="../logo/logo.svg" alt="" height="28"></a>
+  <button id="settings" class="soft">Language</button>
 </header>
 
-<main id="stage">
+<main>
   <div id="empty">
     <h1>Press Speak and say something</h1>
-    <p>Or open a recording or a video. Everything happens inside your browser, on this device. Your sound is sent nowhere.</p>
+    <p>Or open a recording, a voice message or a video. It is written down inside your browser, on this device. Your sound is sent nowhere.</p>
+    <button id="install" class="soft" hidden>Put it on your home screen</button>
     <div id="earlier" hidden><h2>Earlier on this device</h2><ul id="list"></ul></div>
   </div>
   <div id="fetching" hidden>
     <h1 id="fetch-title"></h1>
-    <p>This happens once for each language, about 30 MB. After that it is kept on this device.</p>
+    <p>This happens once for each language, about 30 MB. After that it is kept on this device and needs no internet.</p>
     <div class="track"><i id="share"></i></div>
   </div>
-  <div id="text" hidden aria-live="polite"></div>
+  <div id="result" hidden>
+    <div id="tools">
+      <button id="play" class="soft">Play</button>
+      <button id="copy" class="soft">Copy</button>
+      <button id="send" class="soft">Share</button>
+      <button id="edit" class="soft">Edit</button>
+      <button id="subtitles" class="soft">Subtitles</button>
+      <button id="save" class="soft">Text file</button>
+      <button id="clear" class="soft">Close</button>
+    </div>
+    <div id="text" aria-live="polite"></div>
+  </div>
 </main>
 
-<p id="message" role="status"></p>
-
 <footer>
+  <p id="message" role="status"></p>
   <div id="dock">
     <div id="levels" aria-hidden="true"></div>
     <span id="clock">Ready</span>
-    <div class="tools">
-      <button id="clear" class="plain" hidden>New</button>
-      <button id="copy" class="plain" hidden>Copy</button>
-      <button id="subtitles" class="plain" hidden>Subtitles</button>
-      <button id="open" class="plain">Open a file</button>
-    </div>
+    <button id="open" class="plain">Open a file</button>
     <button id="speak">Speak</button>
   </div>
-  <input id="file" type="file" accept="audio/*,video/*" hidden>
+  <input id="file" type="file" accept="audio/*,video/*,.opus,.ogg,.m4a" hidden>
 </footer>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="top"><h2 id="sheet-title">What do you speak?</h2><button id="done" class="soft">Done</button></div>
+  <button id="automatic"><b>Automatic</b><span>Finds out which one you speak, of those with a dot. Get two or more first.</span></button>
+  <div id="languages"></div>
+  <label class="switch"><input id="tidy" type="checkbox"><i></i>Leave out “um” and words said twice by mistake</label>
+  <p>Each language is fetched once, about 30 MB. A dot means it is on this device.</p>
+</dialog>
+<script src="languages.js"></script>
 <script src="app.js"></script>
-</body>
 </html>

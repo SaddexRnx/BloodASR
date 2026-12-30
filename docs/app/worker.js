@@ -1,13 +1,18 @@
 // The engine, on a thread of its own so that the page never stops. It is written in Blood (web/engine.blood).
 // It reads its language from a file on this device, a piece at a time, as the Windows app does. Browsers that
 // cannot keep such a file hold it in memory instead.
+importScripts("languages.js");
 let engine, desk = 0n, files = {}, open_files = [], waiting = [], busy = false;
+/// Languages that are open: code to { desk, n }.
+const here = {};
+/// While it is not known which language is spoken: the sound since then, and how much speech was asked about.
+let held = null, asked = 0, among = [], tail = new Int16Array(0), tidy = 0, now = "", live = false;
 
 const bytes = () => new Uint8Array(engine.memory.buffer);
 const name_at = p => { const m = bytes(); let q = p; while (m[q]) q++; return new TextDecoder().decode(m.slice(p, q)); };
 
 /// A file in memory.
-function held(data, size) {
+function in_memory(data, size) {
   return {
     size,
     read(into, at) { const part = data.subarray(at, Math.min(at + into.length, this.size)); into.set(part); return part.length; },
@@ -42,46 +47,73 @@ async function start() {
   engine.__wasm_call_ctors();
 }
 
-async function fetch_all(url) {
-  const answer = await fetch(url);
+async function fetch_all(name, [wanted, hash]) {
+  const answer = await fetch(`/languages/${name}`);
   if (!answer.ok) throw new Error("fetch");
-  const all = Number(answer.headers.get("Content-Length")) || 30400000, parts = [];
-  let size = 0;
+  const data = new Uint8Array(wanted);
+  let at = 0;
   for (const reader = answer.body.getReader(); ;) {
     const { done, value } = await reader.read();
     if (done) break;
-    parts.push(value);
-    size += value.length;
-    postMessage({ share: Math.min(size / all, 1) });
+    if (at + value.length > wanted) throw new Error("fetch");
+    data.set(value, at);
+    at += value.length;
+    postMessage({ share: at / wanted });
   }
-  const data = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) { data.set(p, at); at += p.length; }
+  // not one byte may be different from what was published
+  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(b => b.toString(16).padStart(2, "0")).join("");
+  if (at !== wanted || sum !== hash) throw new Error("fetch");
   return data;
 }
 
-async function use(code, url) {
-  await start();
-  files["/ready"]?.close();
-  open_files = [];
-  let ready = null, fresh = true;
+/// A file of the engine: on this device if the browser can, else in memory.
+async function place(name) {
   try {
     const folder = await navigator.storage.getDirectory();
-    const handle = await (await folder.getFileHandle(`language-1-${code}`, { create: true })).createSyncAccessHandle();
-    ready = kept(handle);
-    fresh = ready.size === 0;
-  } catch { ready = held(new Uint8Array(0), 0); }
-  files = { "/ready": ready };
-  if (fresh) {
-    const small = await fetch_all(url);
-    files["/small"] = held(small, small.length);
-    const size = engine.asr_prepare(small.length) >>> 0;
-    delete files["/small"];
-    if (!size) throw new Error("damaged");
+    return kept(await (await folder.getFileHandle(name, { create: true })).createSyncAccessHandle());
+  } catch { return in_memory(new Uint8Array(0), 0); }
+}
+
+/// The languages on this device.
+async function all_here() {
+  const codes = new Set(Object.keys(here));
+  try { for await (const name of (await navigator.storage.getDirectory()).keys()) if (name.startsWith("language-1-")) codes.add(name.slice(11)); } catch {}
+  return LANGUAGES.map(l => l[0]).filter(c => codes.has(c));
+}
+
+async function use(code) {
+  await start();
+  if (!here[code]) {
+    const n = Object.keys(here).length + 1, name = `/ready${n}`, l = LANGUAGES.find(l => l[0] === code);
+    const ready = files[name] = await place(`language-1-${code}`);
+    try {
+      if (ready.size === 0) {
+        const small = await fetch_all(code, [l[3], l[4]]);
+        files["/small"] = in_memory(small, small.length);
+        const size = engine.asr_prepare(small.length, n) >>> 0;
+        delete files["/small"];
+        if (!size) throw new Error("damaged");
+      }
+      const desk = engine.asr_open(ready.size, n);
+      if (!desk) throw new Error("damaged");
+      here[code] = { desk, n };
+    } catch (e) {
+      ready.close();
+      delete files[name];
+      try { await (await navigator.storage.getDirectory()).removeEntry(`language-1-${code}`); } catch {}
+      throw e;
+    }
   }
-  desk = engine.asr_open(ready.size);
-  if (!desk) throw new Error("damaged");
-  postMessage({ ready: code });
+  now = code;
+  desk = here[code].desk;
+}
+
+/// What it takes to tell languages apart.
+async function learn() {
+  if (files["/finder"]) return;
+  const f = files["/finder"] = await place("finder-1");
+  if (f.size === FINDER[0]) return;
+  try { f.write(await fetch_all("finder", FINDER), 0); } catch (e) { f.close(); delete files["/finder"]; throw e; }
 }
 
 const ROOM = 1 << 21;
@@ -97,27 +129,90 @@ function hear(sound, what) {
   return JSON.parse(text);
 }
 
+/// Asks which language is in the held sound, and turns to it. False if it takes more speech to tell.
+function follow(over) {
+  const sound = join(held), p = engine.blood_alloc(sound.length * 2 || 2, 16) >>> 0, out = engine.blood_alloc(256, 16) >>> 0;
+  const codes = new TextEncoder().encode(among.join(",")), c = engine.blood_alloc(codes.length, 16) >>> 0;
+  new Int16Array(engine.memory.buffer, p, sound.length).set(sound);
+  bytes().set(codes, c);
+  // once early, and once more when it has to be decided
+  const n = engine.asr_which(desk, p, sound.length, c, codes.length, over ? 0 : asked ? 3 : 1.5, out, 256) >>> 0;
+  const [seconds, share, language] = new TextDecoder().decode(bytes().slice(out, out + n)).split(" ");
+  engine.blood_free(p, sound.length * 2 || 2);
+  engine.blood_free(out, 256);
+  engine.blood_free(c, codes.length);
+  if (!language) {
+    // nobody speaks: only the last second is worth keeping
+    if (Number(seconds) === 0 && live) held = [sound.slice(-16000)];
+    return false;
+  }
+  if (Number(share) < 0.9 && !over && Number(seconds) < 3) { asked = Number(seconds); return false; }
+  if (language !== now && Number(share) >= 0.7) {
+    // what was written stays; the other language begins with the sound that is held
+    now = language;
+    desk = here[now].desk;
+    engine.asr_begin(desk, live ? 1 : 0, tidy);
+    postMessage({ turned: now });
+    held.unshift(tail);
+  }
+  return true;
+}
+
+function join(list) {
+  let size = 0;
+  for (const s of list) size += s.length;
+  const all = new Int16Array(size);
+  size = 0;
+  for (const s of list) { all.set(s, size); size += s.length; }
+  return all;
+}
+
 /// Everything that came while the engine was at work is heard in one go.
 function work() {
   busy = false;
   if (!waiting.length) return;
-  const some = waiting[0].what === 1 ? waiting : waiting.slice(0, 1);
-  waiting = some === waiting ? [] : waiting.slice(1);
-  const last = some[some.length - 1];
-  let size = 0;
-  for (const s of some) size += s.sound.length;
-  const sound = new Int16Array(size);
-  size = 0;
-  for (const s of some) { sound.set(s.sound, size); size += s.sound.length; }
-  postMessage({ ...hear(sound, last.what), over: last.what === 2, at: last.at });
+  const some = live ? waiting : waiting.slice(0, 1);
+  waiting = live ? [] : waiting.slice(1);
+  const last = some[some.length - 1], over = last.what === 2;
+  let sound = join(some.map(s => s.sound));
+  if (held) {
+    held.push(sound);
+    if (!follow(over) && !over) { postMessage({ open: "", words: [], from: -1 }); later(); return; }
+    sound = join(held);
+    held = null;
+    asked = 0;
+  }
+  const heard = hear(sound, last.what);
+  if (live) tail = join([tail, sound]).slice(-16000);
+  postMessage({ ...heard, over, at: last.at });
+  // after a pause the next sentence may be in another language
+  if (live && among.length > 1 && heard.words.length && !heard.open && !over) held = [];
   later();
 }
 function later() { if (!busy && waiting.length) { busy = true; setTimeout(work, 0); } }
 
-onmessage = async ({ data }) => {
-  try {
-    if (data.use) await use(data.use, data.url);
-    if (data.begin) { waiting = []; engine.asr_begin(desk, data.begin === "live" ? 1 : 0); }
-    if (data.sound) { waiting.push(data); later(); }
-  } catch (e) { postMessage({ trouble: e.message === "fetch" || e instanceof TypeError ? "fetch" : "engine" }); }
+/// One thing after the other, also where something has to be waited for.
+let line = Promise.resolve();
+onmessage = ({ data }) => {
+  line = line.then(async () => {
+    try {
+      if (data.look) postMessage({ here: await all_here() });
+      if (data.use) {
+        for (const code of data.use) await use(code);
+        if (data.use.length > 1) await learn();
+        await use(data.first ?? data.use[0]);
+        postMessage({ ready: now, here: await all_here() });
+      }
+      if (data.begin) {
+        waiting = [];
+        ({ live, among, tidy } = data);
+        held = among.length > 1 ? [] : null;
+        asked = 0;
+        tail = new Int16Array(0);
+        engine.asr_begin(desk, live ? 1 : 0, tidy);
+      }
+      if (data.sound) { waiting.push(data); later(); }
+    } catch (e) { postMessage({ trouble: e.message === "fetch" || e instanceof TypeError ? "fetch" : "engine" }); }
+  });
 };
+self.onerror = () => postMessage({ trouble: "engine" });

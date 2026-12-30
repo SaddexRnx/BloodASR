@@ -8,7 +8,7 @@
 [![Tests](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml/badge.svg)](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-59636e)](LICENSE)
 
-[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
+[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
 
 <br>
 
@@ -43,6 +43,17 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
   turns this off.
 - **Made for slow computers.** The app uses about half the processor time while it listens, and the text is there sooner after
   you let go.
+
+## Use it in your browser
+
+**[bloodasr.sdxrnx.xyz/app](https://bloodasr.sdxrnx.xyz/app/)** runs on phones, tablets and computers, with nothing to install. The engine is the same one, built
+for browsers: it works on your device, and your sound is sent nowhere.
+
+- All 23 languages, and it can find out by itself which one you speak. Each is fetched once and kept on your device.
+- Speak, or open a recording, a voice message or a video. Click a word to hear it, correct the text, save subtitles.
+- After the first visit it opens without internet. Put it on your home screen; on Android you can then share a voice message
+  from another app to it.
+- It needs about 10 MB of memory for the engine, besides what the browser takes. It is slower than the Windows app.
 
 ## Download
 
@@ -171,7 +182,7 @@ there means little. Chinese and Khmer are counted in letters.
 
 ## Limits
 
-- Which language is spoken is found out on Windows only, among those you have. A word or two may be too little to tell.
+- Which language is spoken is found out on Windows and in the browser, among those you have. A word or two may be too little to tell.
 - What you say into the microphone is not kept as sound, so only recordings and videos can be heard again.
 - It does not tell speakers apart.
 - It makes mistakes, mostly with names and in noise. Read the text before you rely on it.
@@ -191,7 +202,9 @@ The Windows app is built on Linux too, with clang 18, lld 18, MinGW-w64 and Pyth
 tools/build-windows.sh out
 ```
 
-The engine is in [`asr`](asr), the app in [`app`](app), and the little that has to talk to Windows itself, in C, in
+The engine for browsers is made with `tools/build-web.sh docs/app`; Blood only needs `wasm-ld` for it.
+
+The engine is in [`asr`](asr), the app in [`app`](app), the web app in [`web`](web) and [`docs/app`](docs/app), and the little that has to talk to Windows itself, in C, in
 [`app/windows`](app/windows).
 
 Found a mistake, or want your language? [Open an issue](https://github.com/SaddexRnx/BloodASR/issues).
