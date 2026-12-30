@@ -1,8 +1,9 @@
 namespace web
 
-// The engine inside a web page. Everything runs on the visitor's own computer or phone: the page hands in
-// sound, and gets words back. The files are whatever the page says they are (see docs/app/worker.js):
-// "/small" as it was fetched, "/ready1", "/ready2" and so on laid out for use, and "/finder".
+// The engine inside another program: a web page (docs/app/worker.js) or the Android app (android/). They hand
+// in sound and get words back, and everything runs on the device itself. The files are in the folder they
+// name, which is "" for the page: "small" as it was fetched, "ready1", "ready2" and so on laid out for use,
+// and "finder".
 
 /// Bytes of the file that tells languages apart.
 const FINDER: u64 = 4443098
@@ -11,22 +12,25 @@ const FINDER: u64 = 4443098
 struct Desk { voice: asr.Voice, take: asr.Take, tidy: bool, all: Vec<asr.Word> }
 
 /// Lays the fetched language of `size` bytes out for use in file `n`. Returns its size there, 0 if it is damaged.
-@export("asr_prepare") pub fn prepare(size: u32, n: u32) -> u32 {
+@export("asr_prepare") pub fn prepare(folder: [u8], size: u32, n: u32) -> u32 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        lay_out(size.to_u64(), n) catch { _ => 0u32 }
+        lay_out(name(folder), size.to_u64(), n) catch { _ => 0u32 }
     }
 }
 
-fn lay_out(size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
-    let m = asr.ModelFile.open(asr.Place { path: "/small", at: 0, size })?
+fn name(folder: [u8]) -> str { std.text.from_utf8_slice(folder) ?? "" }
+
+fn lay_out(folder: str, size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let m = asr.ModelFile.open(asr.Place { path: "$folder/small", at: 0, size })?
     defer m.close()
-    asr.make_ready(m, "/ready$n")?.to_u32()
+    asr.make_ready(m, "$folder/ready$n")?.to_u32()
 }
 
 /// Opens the language in file `n`. Returns a number to name it by, 0 if that fails.
-@export("asr_open") pub fn open(size: u32, n: u32) -> u64 {
+@export("asr_open") pub fn open(folder: [u8], size: u32, n: u32) -> u64 {
+    let at = name(folder)
     provide { std.sys.Host } {
-        let made: Option<asr.Voice> = try asr.Voice.open(asr.Place { path: "/ready$n", at: 0, size: size.to_u64() })
+        let made: Option<asr.Voice> = try asr.Voice.open(asr.Place { path: "$at/ready$n", at: 0, size: size.to_u64() })
         if move made is .Some(voice) { match move std.hot.try_box_new(Desk { voice, take: asr.Take.new(), tidy: false, all: [] }) { .Ok(desk) => desk, .Err(_) => 0u64 } } else { 0u64 }
     }
 }
@@ -65,22 +69,22 @@ fn lay_out(size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.Tasks } fails
 
 /// Which language is spoken: one of `among`, such as "ar,en". Writes "seconds of speech, share, language" into `out`.
 /// Nothing is asked of the finder before there is `least` seconds of speech.
-@export("asr_which") pub fn which(desk: u64, sound: [i16], among: [u8], least: f32, mut out: [u8]) -> u32 {
+@export("asr_which") pub fn which(desk: u64, folder: [u8], sound: [i16], among: [u8], least: f32, mut out: [u8]) -> u32 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return 0 }
-        let text = guess(d.voice, sound, std.text.from_utf8_slice(among) ?? "", least) catch { _ => "" }
+        let text = guess(d.voice, name(folder), sound, std.text.from_utf8_slice(among) ?? "", least) catch { _ => "" }
         let _ = std.hot.try_box_put(desk, move d)
         write(text, mut out)
     }
 }
 
-fn guess(v: asr.Voice, sound: [i16], among: str, least: f32) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+fn guess(v: asr.Voice, folder: str, sound: [i16], among: str, least: f32) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
     let take = asr.Take.new()
     take.add_samples(sound)
     let speech = v.only_speech(mut take)?
     let seconds = speech.len().to_f32() / 16000.0
     if speech.len() == 0 || seconds < least { return "$seconds 0 " }
-    let all = asr.which_language("/finder", speech[0..std.num.min(speech.len(), 160000)], among.split(","), FINDER)?
+    let all = asr.which_language("$folder/finder", speech[0..std.num.min(speech.len(), 160000)], among.split(","), FINDER)?
     if all.len() == 0 { return "$seconds 0 " }
     "$seconds ${all[0].share} ${all[0].language}"
 }

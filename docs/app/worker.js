@@ -90,11 +90,11 @@ async function use(code) {
       if (ready.size === 0) {
         const small = await fetch_all(code, [l[3], l[4]]);
         files["/small"] = in_memory(small, small.length);
-        const size = engine.asr_prepare(small.length, n) >>> 0;
+        const size = engine.asr_prepare(0, 0, small.length, n) >>> 0;
         delete files["/small"];
         if (!size) throw new Error("damaged");
       }
-      const desk = engine.asr_open(ready.size, n);
+      const desk = engine.asr_open(0, 0, ready.size, n);
       if (!desk) throw new Error("damaged");
       here[code] = { desk, n };
     } catch (e) {
@@ -136,7 +136,7 @@ function follow(over) {
   new Int16Array(engine.memory.buffer, p, sound.length).set(sound);
   bytes().set(codes, c);
   // once early, and once more when it has to be decided
-  const n = engine.asr_which(desk, p, sound.length, c, codes.length, over ? 0 : asked ? 3 : 1.5, out, 256) >>> 0;
+  const n = engine.asr_which(desk, 0, 0, p, sound.length, c, codes.length, over ? 0 : asked ? 3 : 1.5, out, 256) >>> 0;
   const [seconds, share, language] = new TextDecoder().decode(bytes().slice(out, out + n)).split(" ");
   engine.blood_free(p, sound.length * 2 || 2);
   engine.blood_free(out, 256);
