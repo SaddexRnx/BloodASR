@@ -11,4 +11,15 @@ show();
 function open_linux() { if (location.hash === "#linux") document.getElementById("linux").open = true; }
 addEventListener("hashchange", open_linux);
 open_linux();
+
+// The bar under the picture writes a few sentences, word by word, as the app does.
+const said = document.getElementById("said");
+const sentences = ["Turn every word you say into text", "حوّل كل كلمة تقولها إلى نص", "Chaque mot que vous dites, écrit", "Cada palabra que dices, escrita"];
+let sentence = 0, words = 99;
+function write() {
+  const all = sentences[sentence].split(" ");
+  if (words++ > all.length + 5) { sentence = (sentence + 1) % sentences.length; words = 1; return write(); }
+  said.textContent = all.slice(0, words).join(" ");
+}
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelector("video").pause();
+else setInterval(write, 420);
