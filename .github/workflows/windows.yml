@@ -40,6 +40,9 @@ jobs:
         run: |
           tools/try-windows.ps1 out/BloodASR.exe bench/atoms.wav en "tiny particles called atoms"
           tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
+          # and once more with the version for processors without AVX2
+          $env:BLOODASR_OLD = "1"
+          tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: "*.png" }

@@ -60,7 +60,7 @@ fn shares_of(bias: [f32]) -> Vec<f32> {
 /// Rows between stacks. They wait there while the layers work, so they are kept in 16 bits.
 struct Waiting { dim: u64, x: Vec<f16> }
 
-fn Waiting.at(w: Waiting, i: u64) -> simd<f32, 8> { std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(w.x, i)) }
+fn Waiting.at(w: Waiting, i: u64) -> simd<f32, 8> { up8(w.x, i) }
 
 /// Every `k.len()` rows as one, by the shares in k, with `dim` numbers each: some are left out or zero.
 /// The last row stands in for missing ones.
@@ -90,7 +90,7 @@ fn Stack.mix(s: Stack, w: Waiting, y: [f32]) -> Waiting {
         while c < s.dim {
             let old = if c < w.dim { w.at(i * w.dim + c) } else { wide(0.0) }
             let new = fma8(at8(y, i / s.pace * s.dim + c) - old, at8(s.keep, c), old)
-            std.simd.f16x8.store_slice(std.simd.f32x8.to_f16(new), mut x, i * s.dim + c)
+            down8(new, mut x, i * s.dim + c)
             c += 8
         }
     }
@@ -129,7 +129,7 @@ fn Encoder.start(e: Encoder, m: ModelFile, sound: [f32], n: u64) -> Waiting need
         for r in 0..y.len() / dim { add(mut y[r * dim..(r + 1) * dim], e.language) }
         let c: u64 = 0
         while c < y.len() {
-            std.simd.f16x8.store_slice(std.simd.f32x8.to_f16(at8(y, c)), mut part, c)
+            down8(at8(y, c), mut part, c)
             c += 8
         }
     }
