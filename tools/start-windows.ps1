@@ -16,5 +16,6 @@ if ($app.HasExited) {
 }
 "Window '{0}' {1}, private memory {2:N1} MB" -f $app.MainWindowTitle, $app.MainWindowHandle, ($app.PrivateMemorySize64 / 1MB)
 Get-ChildItem "$env:LOCALAPPDATA\BloodASR" | Format-Table Name
+$there = $app.MainWindowHandle -ne 0
 Stop-Process $app
-if ($app.MainWindowHandle -eq 0) { throw "There is no window" }
+if (-not $there) { throw "There is no window" }
