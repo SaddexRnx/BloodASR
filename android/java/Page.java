@@ -88,7 +88,7 @@ final class Page implements Mic.Listener, Engine.Listener {
         tools.setVisibility(busy || note.words.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         name.setText(live ? "Listening" : note.name().isEmpty() ? "No words" : note.name());
         String length = note.seconds < 60 ? Math.round(note.seconds) + " seconds" : Look.minutes(note.seconds) + " minutes";
-        about.setText(live ? Look.minutes(note.seconds) : reading ? "Writing it down" : note.words.isEmpty() ? "Nobody speaks in this recording" : length);
+        about.setText(live ? note.words.isEmpty() && open.isEmpty() ? "Speak now" : Look.minutes(note.seconds) : reading ? "Writing it down" : note.words.isEmpty() ? "Nobody speaks in this recording" : length);
     }
 
     /** Puts the paragraphs on the screen. Those that say the same as before stay as they are. */

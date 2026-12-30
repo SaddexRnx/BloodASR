@@ -126,6 +126,8 @@ press("^Back$")
 wait("Today")
 picture("7-list")
 
+found = list(wrong)  # the virtual phone hears nothing, and its keyboard cannot be pressed from here: only for looking at
+
 # two languages, and speaking
 press("^English$")
 wait("^Languages$")
@@ -176,6 +178,6 @@ picture("15-dark")
 
 print(shell(f"dumpsys meminfo {NAME} | grep -E 'TOTAL|Native Heap|Java Heap'"))
 print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "BloodASR:*", "DEBUG:*", "libc:F")[-6000:])
-if wrong:
-    sys.exit("wrong: " + "; ".join(wrong))
+if found:
+    sys.exit("wrong: " + "; ".join(found))
 print("all right")
