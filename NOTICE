@@ -12,5 +12,5 @@ The released programs contain parts of others:
 - Silero VAD (https://github.com/snakers4/silero-vad), which finds where somebody speaks. MIT License,
   Copyright (c) 2020-present Silero Team. Its text is in THIRD-PARTY.md.
 
-The website uses the typeface Geist (docs/fonts/LICENSE). The voices in the demo and the tests are from
+The website uses the typeface Onest (docs/fonts/LICENSE). The voices in the demo and the tests are from
 FLEURS (https://huggingface.co/datasets/google/fleurs, CC BY 4.0).
