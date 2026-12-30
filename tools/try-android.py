@@ -33,7 +33,7 @@ def seen():
     return [((n.get("text") or n.get("content-desc")), [int(x) for x in re.findall(r"\d+", n.get("bounds"))]) for n in nodes if n.get("text") or n.get("content-desc")]
 
 
-def wait(what, seconds=60):
+def wait(what, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
         for text, box in seen():
@@ -46,7 +46,7 @@ def wait(what, seconds=60):
     return None
 
 
-def press(what, seconds=60):
+def press(what, seconds=40):
     found = wait(what, seconds)
     if found:
         x0, y0, x1, y1 = found[1]
@@ -64,6 +64,10 @@ def get(language):
     while time.time() < end and any(re.search(r"^\d+%$|^Making it ready$", t) for t, _ in seen()):
         time.sleep(1)
     print(f"{language} came in {time.time() - begin:.0f} s")
+    if "No such file" in shell(f"ls /data/data/{NAME}/files/languages/*/whole"):
+        picture("stopped")
+        print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "BloodASR:*", "DEBUG:*", "libc:F")[-9000:])
+        sys.exit("wrong: the language is not there")
 
 
 def play(file):

@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq pulseaudio pulseaudio-utils ffmpeg clang-18 lld-18
           sudo chmod 666 /dev/kvm
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" emulator platform-tools "system-images;android-${{ matrix.android }};google_apis;x86_64" > /dev/null
+          for turn in 1 2 3; do yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" emulator platform-tools "system-images;android-${{ matrix.android }};google_apis;x86_64" > /dev/null && break; done
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - run: tools/build-android.sh out
       - uses: actions/upload-artifact@v4

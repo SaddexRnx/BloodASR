@@ -1,4 +1,5 @@
 // Between Java and the engine, which is written in Blood (web/engine.blood). Nothing is decided here.
+#include <errno.h>
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,21 @@
 
 #define ROOM (1 << 21)
 #define JAVA(kind, name) JNIEXPORT kind JNICALL Java_xyz_sdxrnx_bloodasr_Engine_##name
+
+// Blood 0.0.26 waits for another thread with system call 202 in one place. That is its number on Intel; on ARM
+// it is 98, and Android ends an app that asks for 202. The engine finds this `syscall` before the phone's own.
+long syscall(long number, long a, long b, long c, long d, long e, long f) {
+    register long x8 __asm__("x8") = number == 202 ? 98 : number;
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    register long x3 __asm__("x3") = d;
+    register long x4 __asm__("x4") = e;
+    register long x5 __asm__("x5") = f;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5) : "memory", "cc");
+    if (x0 < 0 && x0 > -4096) { errno = (int)-x0; return -1; }
+    return x0;
+}
 
 static jbyteArray bytes(JNIEnv *env, const uint8_t *from, uint32_t n) {
     if (n == 0) return NULL;

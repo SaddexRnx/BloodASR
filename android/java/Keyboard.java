@@ -41,6 +41,7 @@ public final class Keyboard extends InputMethodService implements Mic.Listener, 
         look = new Look(this);
         LinearLayout all = look.column();
         all.setBackgroundColor(look.panel);
+        all.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
         LinearLayout top = look.row();
         language = look.text("", 15, look.bold, look.ink);

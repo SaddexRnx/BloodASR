@@ -54,6 +54,8 @@ public final class Home extends Activity {
         look = new Look(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(look.ground);
+        // the words are English, so they begin on the left, also on a phone in Arabic
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             | (look.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         root.setOnApplyWindowInsetsListener((v, i) -> { v.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop(), i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom()); return i; });
