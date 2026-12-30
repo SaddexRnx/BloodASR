@@ -26,7 +26,7 @@ cp app/windows/app.manifest app/windows/app.rc "$work"
 (cd "$work" && x86_64-w64-mingw32-windres app.rc app.res.o)
 
 mkdir -p "$out"
-clang-18 --target=x86_64-w64-mingw32 -fuse-ld=lld -static -Wl,--gc-sections -Wl,-s -Wl,--stack,8388608 -Wl,--subsystem,windows \
+clang-18 --target=x86_64-w64-mingw32 --ld-path="$(command -v ld.lld-18 || command -v ld.lld)" -static -Wl,--gc-sections -Wl,-s -Wl,--stack,8388608 -Wl,--subsystem,windows \
     "$work"/ir/*.o "$work"/*.o -o "$out/BloodASR.exe" \
     -lntdll -ladvapi32 -lsynchronization -lbcrypt -lws2_32 -lucrt -luser32 -lgdi32 -lshell32 -lole32 -loleaut32 -lcomdlg32 -ldwmapi -ldwrite \
     -lwinmm -lwinhttp -lpsapi -lmfplat -lmfreadwrite -lmfuuid -luuid
