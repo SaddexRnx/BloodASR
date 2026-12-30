@@ -9,6 +9,8 @@ The released programs contain parts of others:
 - TinyASR's language models, by Telegram, under the Apache License 2.0. They are changed: one language is taken
   out of each pack, unused numbers are left out, and the rest is packed differently.
   The models were trained mostly on YODAS v3 (https://huggingface.co/datasets/espnet/yodas3, CC BY 3.0).
+- TinyASR's model that tells languages apart (tinylid), by Telegram, under the Apache License 2.0. It is not changed:
+  models/languages.bin.
 - Silero VAD (https://github.com/snakers4/silero-vad), which finds where somebody speaks. MIT License,
   Copyright (c) 2020-present Silero Team. Its text is in THIRD-PARTY.md.
 
