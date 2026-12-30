@@ -24,10 +24,16 @@ mkdir -p "$work/lib/arm64-v8a" "$work/classes"
 # four products at once. The app picks one when it starts.
 lib=$work/lib/arm64-v8a
 for way in "" 4; do
-    [ -z "$way" ] || sed -i "s/ARM: bool = .*/ARM: bool = true/" $kind
-    blood build web --target aarch64-linux-android --emit cdylib --release -o "$lib/libengine$way.so" --emit-header "$work/engine.h"
+    cpu=-march=armv8-a
+    if [ -n "$way" ]; then
+        cpu=-march=armv8-a+dotprod
+        sed -i "s/ARM: bool = .*/ARM: bool = true/" $kind
+    fi
+    BLOOD_CPU=$cpu blood build web --target aarch64-linux-android --emit cdylib --release -o "$lib/libengine$way.so" --emit-header "$work/engine.h"
     "$cc/aarch64-linux-android28-clang" -shared -O2 -I "$work" android/glue.c -o "$lib/libbloodasr$way.so" -L "$lib" -lengine$way -Wl,-z,max-page-size=16384 -Wl,-soname,libbloodasr$way.so
 done
+# without this it would work, but slowly
+"$cc/llvm-objdump" -d "$lib/libengine4.so" | grep -qw sdot
 "$cc/llvm-strip" "$lib"/*.so
 
 # the screens
