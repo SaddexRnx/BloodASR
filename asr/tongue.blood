@@ -240,9 +240,9 @@ fn one_head(x: [f32], h: u64) -> Vec<f32> {
 struct Known { names: Vec<str>, near: Vec<Vec<str>> }
 
 /// Which of the languages `among` is spoken, the likeliest first. `sound` should hold speech only.
-/// `finder` is TinyASR's tinylid.bin.
-pub fn which_language(finder: str, sound: [i16], among: [str]) -> Vec<Guess> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
-    let size = std.sys.Fs.stat(finder)?.len
+/// `finder` is TinyASR's tinylid.bin; `size` its bytes, 0 to look them up.
+pub fn which_language(finder: str, sound: [i16], among: [str], size: u64 = 0) -> Vec<Guess> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let size = if size > 0 { size } else { std.sys.Fs.stat(finder)?.len }
     let file = std.os.into_raw(std.sys.Fs.open(finder, .Read)?)
     defer close_file(file)
     let r = Reel { file, at: 0, size }
