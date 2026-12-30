@@ -216,7 +216,8 @@ fn listen(mut voice: Option<asr.Voice>, among: [str], news: std.sync.Channel<New
         }
         let made: Option<(Vec<asr.Word>, str)> = try hear_on(mut voice, mut take, mut known, mut asked, among, over, news, signs, folder)
         let .Some((words, open)) = move made else { tell(news, .Trouble { why: "The language file cannot be read. Start the app again." }); break }
-        if words.len() > 0 && among.len() > 1 {
+        // a part of a long sentence is not the end of it
+        if words.len() > 0 && open.len() == 0 && among.len() > 1 {
             known = false
             asked = 0
         }

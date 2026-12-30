@@ -47,6 +47,8 @@ struct State {
     open: str
     /// The open words up to this byte were the same the last time, so they will hardly change any more.
     steady: u64
+    /// So much of the open words is shown.
+    shown_to: u64
     levels: Vec<f32>
 
     /// The recording that is being written down: its name, length, how far, and how loud so far.
@@ -99,7 +101,7 @@ fn State.open(folder: str) -> State needs { System, std.sys.Fs } {
     let s = State {
         folder: folder.clone(), notes: all_notes(folder), words: [], paras: [], paras_width: 0.0, picked: "", shown: .Notes, scroll: 0.0, side_scroll: 0.0
         language: "", ready: false, share: .None, here: [], keys: 0, auto: false, learning: false, tidy: true
-        hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], typed: 0, open: "", steady: 0, levels: Vec.filled(LEVELS, 0.0f32)
+        hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], typed: 0, open: "", steady: 0, shown_to: 0, levels: Vec.filled(LEVELS, 0.0f32)
         file: .None, file_seconds: 0.0, file_at: 0.0, file_loud: [], file_words: [], file_path: "", can_play: false, heard_at: -1.0, followed: 0, message: "", saving: ""
     }
     for line in (std.sys.Fs.read_text(settings_path(folder)) ?? "").replace("\r", "").split("\n") {
@@ -186,6 +188,9 @@ fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.
         if s.hearing != Hearing.Nothing {
             for i in 1..LEVELS { s.levels[i - 1] = s.levels[i] }
             s.levels[LEVELS - 1] = if s.ending { 0.0 } else { System.mic_level() }
+            // New words come a few at a time. They are shown one after the other, which is easier to read.
+            if s.show_more() { stale = true }
+            if s.open.len() - std.num.min(s.shown_to, s.open.len()) > 40 { let _ = s.show_more() }
             if s.hearing == Hearing.Typing { draw_pill(s, mut pill) }
         } else { pill.shown = "" }
         if s.heard_at >= 0.0 {
@@ -193,7 +198,7 @@ fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.
             if s.heard_at < -1.5 { s.message = "No loudspeaker was found." }
             stale = true
         }
-        if visible && (stale || s.hearing == Hearing.NewNote) { draw(mut s, mut page) }
+        if visible && (stale || s.hearing == Hearing.NewNote) { draw(mut s, mut page, stale) }
         stale = false
         // The picture of a hidden window is not kept.
         if !visible && page.canvas.w > 1 { page.canvas = Canvas.new(1, 1, 1.0) }
@@ -428,6 +433,19 @@ fn State.keep(mut s: State, name: str, seconds: f32, took: u64, loud: [f32], mov
     if !kept { s.message = "The text could not be saved. Is the disk full?" }
 }
 
+/// The open words that are shown by now.
+fn State.seen(s: State) -> str { s.open[0..std.num.min(s.shown_to, s.open.len())].clone() }
+
+/// Shows one word more. False if all are there.
+fn State.show_more(mut s: State) -> bool {
+    if s.shown_to >= s.open.len() { return false }
+    let at = s.shown_to
+    while at < s.open.len() && s.open.byte(at) == ' ' { at += 1 }
+    while at < s.open.len() && s.open.byte(at) != ' ' { at += 1 }
+    s.shown_to = at
+    true
+}
+
 /// How many bytes of `new` are words that `old` begins with too.
 fn same_words(old: str, new: str) -> u64 {
     let (i, whole) = (0u64, 0u64)
@@ -485,8 +503,11 @@ fn State.hear(mut s: State, move n: News, signs: Signs) needs { System, std.sys.
             s.save()
         }
         .Heard { words, open } => {
+            let some = words.len() > 0
             if s.tidy { add_tidy(mut s.sure, words, s.language) } else { for w in move words { s.sure.push(w) } }
             s.steady = same_words(s.open, open)
+            // what was final goes on where the open words were
+            s.shown_to = if some { 0 } else { std.num.min(s.shown_to, s.steady) }
             s.open = open
             // With no keys held, a sentence is written as soon as it is over.
             if s.hands_free && !s.ending { s.type_new() }
