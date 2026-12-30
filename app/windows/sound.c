@@ -62,6 +62,7 @@ int32_t asr_mic_open(void) {
     }
     running = 1;
     mic_thread = CreateThread(NULL, 0, mic_loop, NULL, 0, NULL);
+    if (mic_thread) SetThreadPriority(mic_thread, THREAD_PRIORITY_TIME_CRITICAL); // no sound may be lost
     waveInStart(mic);
     return 1;
 }
@@ -277,6 +278,7 @@ void asr_play(const uint8_t *path, size_t len, float from) {
     play_at = play.from;
     playing = 1;
     play_thread = CreateThread(NULL, 0, play_loop, NULL, 0, NULL);
+    if (play_thread) SetThreadPriority(play_thread, THREAD_PRIORITY_HIGHEST);
     if (!play_thread) play_at = -1;
 }
 

@@ -22,7 +22,8 @@ enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Setting
 struct Spot { x: f32, y: f32, w: f32, h: f32, act: Act }
 
 /// A window while it is drawn: the picture, where the mouse is, and what can be clicked.
-struct Page { canvas: Canvas, spots: Vec<Spot>, mouse: (f32, f32), down: Act }
+/// `shown` tells what the small bar shows, so that it is drawn again only when that changes.
+struct Page { shown: str, canvas: Canvas, spots: Vec<Spot>, mouse: (f32, f32), down: Act }
 
 fn Page.over(p: Page, x: f32, y: f32, w: f32, h: f32) -> bool { p.mouse.0 >= x && p.mouse.0 < x + w && p.mouse.1 >= y && p.mouse.1 < y + h }
 

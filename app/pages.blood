@@ -254,9 +254,8 @@ fn draw_pill(s: State, mut p: Page) needs { System } {
     System.size(PILL, mut w, mut h, mut scale)
     if w < 10 || h < 10 { return }
     if w != p.canvas.w || h != p.canvas.h || scale != p.canvas.scale { p.canvas = Canvas.new(w, h, scale) }
-    for v in mut p.canvas.pixels { v = 0 }
-    p.spots.clear()
-    let sure = asr.as_text(s.sure)
+    // Only the last words fit, so no more of them are looked at, however long somebody speaks.
+    let sure = asr.as_text(s.sure[s.sure.len().saturating_sub(16)..s.sure.len()])
     let gap = if sure.len() > 0 && s.open.len() > 0 { asr.between(sure) } else { "" }
     let (text, certain) = ("$sure$gap${s.open}", sure.len() + gap.len() + s.steady)
     let rtl = goes_left(text, s.language)
@@ -266,7 +265,25 @@ fn draw_pill(s: State, mut p: Page) needs { System } {
         text = if s.ending { "One moment" } else { "Listening" }
         ink.rtl = false
     }
-    // Only the last words fit.
+    let button = s.hands_free && !s.ending
+    // The bar keeps its width while the text grows, so the button stays under the mouse.
+    let wide = 138.0 + 342.0 + (if button { 74.0 } else { 26.0 })
+    let x = (w.to_f32() / scale - wide) / 2.0
+    // This is drawn many times a second. Mostly only the red bars moved, or not even those.
+    let words = "$text $certain $button $w $h $scale"
+    let bars = ""
+    for l in s.levels { bars.push(" ${(l * 40.0).to_u64()}") }
+    if p.shown == "$words$bars" { return }
+    let same = p.shown.starts_with("$words ")
+    p.shown = "$words$bars"
+    if same {
+        p.canvas.fill(x + 20.0, 20.0, 114.0, 52.0, 0.0, INK)
+        draw_levels(s, mut p, x + 24.0, 46.0, LIGHT_RED)
+        System.present(PILL, p.canvas.pixels, w, h)
+        return
+    }
+    for v in mut p.canvas.pixels { v = 0 }
+    p.spots.clear()
     let long = p.canvas.measure(4000.0, text, ink).0
     let room = if s.hands_free && !s.ending { 304.0f32 } else { 340.0 }
     while long > room {
@@ -275,10 +292,6 @@ fn draw_pill(s: State, mut p: Page) needs { System } {
         certain = certain.saturating_sub(cut + 1)
         long = p.canvas.measure(4000.0, text, ink).0
     }
-    let button = s.hands_free && !s.ending
-    // The bar keeps its width while the text grows, so the button stays under the mouse.
-    let wide = 138.0 + 342.0 + (if button { 74.0 } else { 26.0 })
-    let x = (w.to_f32() / scale - wide) / 2.0
     for i in 0..10 { p.canvas.fill(x - i.to_f32(), 18.0 - i.to_f32() * 0.5, wide + 2.0 * i.to_f32(), 60.0 + 2.0 * i.to_f32(), 30.0 + i.to_f32(), 0x08101214) }
     p.canvas.fill(x, 16.0, wide, 60.0, 30.0, INK)
     draw_levels(s, mut p, x + 24.0, 46.0, LIGHT_RED)

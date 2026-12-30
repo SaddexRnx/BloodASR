@@ -245,6 +245,8 @@ static DWORD WINAPI windows_thread(void *ready) {
     SetWindowPos(window[MAIN], NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
     DragAcceptFiles(window[MAIN], TRUE);
     icon_by_clock(NIM_ADD);
+    // Windows waits for this thread at every key that is pressed, in any program: it must never have to queue.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, on_key, me, 0);
     SetEvent(ready);
     MSG g;
@@ -283,6 +285,9 @@ int32_t asr_start(void) {
     CreateMutexW(NULL, FALSE, L"Local\\BloodASR");
     if (GetLastError() == ERROR_ALREADY_EXISTS && !take_place()) return 0;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    // Hearing words takes all processors for a moment. Other programs go first; only drawing keeps its place.
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     InitializeCriticalSection(&lock);
     news = CreateEventW(NULL, FALSE, FALSE, NULL);
     HANDLE ready = CreateEventW(NULL, TRUE, FALSE, NULL);

@@ -183,13 +183,33 @@ pub struct Take {
     open_to: u64
     /// The same words with their times, if nothing would change were they heard once more.
     ready: Option<Vec<Word>>
+    /// For sound that keeps coming: what noticed the speech so far, so that no sound is looked at twice,
+    /// and until when `live` leaves the processor to other programs.
+    watch: Option<Watch>
+    rest_to: u64
 }
 
-pub fn Take.new() -> Take { Take { sound: [], gone: 0, keep: 0, end: 0.0, open: "", open_to: 0, ready: .None } }
+pub fn Take.new() -> Take { Take { sound: [], gone: 0, keep: 0, end: 0.0, open: "", open_to: 0, ready: .None, watch: .None, rest_to: 0 } }
+
+/// For sound that comes from a microphone.
+pub fn Voice.new_live(v: Voice) -> Take needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let t = Take.new()
+    t.watch = .Some(Watch.open(v.model)?)
+    t
+}
 
 /// Forgets the sound of what is written, but for 1 s before frame `from`. Words that start before `keep` are written.
 fn Take.forget(mut t: Take, from: u64, keep: u64) {
     let first = if from > 25 { from - 25 } else { 0 }
+    if t.watch is .Some(_) {
+        // the watch counts in sips, and 5 of them are 4 frames
+        first = first / 4 * 4
+        let old = std.mem.replace(mut t.watch, .None)
+        if move old is .Some(w) {
+            w.forget(first / 4 * 5)
+            t.watch = .Some(move w)
+        }
+    }
     t.sound = t.sound.slice(std.num.min(first * FRAME, t.sound.len()), t.sound.len())
     t.gone += first
     // silence before the waiting piece may have been skipped, so what is kept can start later than `keep`
@@ -227,15 +247,26 @@ pub fn Take.add_samples(mut t: Take, x: [i16]) { for v in x { t.sound.push(v) } 
 pub fn Take.waiting(t: Take) -> u64 { t.sound.len() }
 
 /// For each frame, whether somebody is talking.
-fn Voice.speech_in(v: Voice, sound: [i16]) -> Vec<bool> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
-    Listener.open(v.model)?.speech(sound, v.speech_on, v.speech_off)
+fn Voice.speech_in(v: Voice, mut take: Take) -> Vec<bool> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let old = std.mem.replace(mut take.watch, .None)
+    if move old is .Some(w) {
+        w.hear(take.sound)
+        let out = talking_in(w.likely, take.sound.len(), v.speech_on, v.speech_off)
+        take.watch = .Some(move w)
+        return out
+    }
+    Listener.open(v.model)?.speech(take.sound, v.speech_on, v.speech_off)
 }
 
 /// The words that can be written so far. The last piece may go on in what comes next, so it waits
 /// until the recording is `over`.
 pub fn Voice.write_down(v: Voice, mut take: Take, over: bool) -> Vec<Word> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
-    let speech = v.speech_in(take.sound)?
+    let speech = v.speech_in(mut take)?
     let pieces = cut(speech, take.keep)
+    if pieces.len() == 0 {
+        take.forget_all(speech.len())
+        return []
+    }
     let left: Option<Piece> = if over { .None } else { (try pieces.pop()).ok() }
     let heard = [Heard { p, frames: p.frames(speech) } for p in pieces]
     let tokens = v.tokens(take.sound, [Turn { silence: 0, frames: h.frames.clone() } for h in heard])?
@@ -262,13 +293,18 @@ const ENOUGH: u64 = 30
 /// Frames of silence after which the last word was heard to its end: 0.2 s.
 const ENDED: u64 = 5
 
+/// After hearing the open sentence once more, `live` rests for this many halves of the time that took, but
+/// not longer than 2.5 s: other programs need the processor too, above all if there is little of it.
+const REST: u64 = 3
+const MOST_REST: u64 = 2500000000
+
 /// For live writing: the words that are certain now, and after them those that may still change.
 ///
 /// The sentence that is being said is heard again from its start each time. That is quick enough, and the
 /// model hears all of it, so the words are the same as in a finished recording. If `go` turns false in the
 /// middle of a word, the work is dropped: `finish` has to hear the end of it anyway.
 pub fn Voice.live(v: Voice, mut take: Take, go: std.sync.Atomic<bool>) -> (Vec<Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
-    let speech = v.speech_in(take.sound)?
+    let speech = v.speech_in(mut take)?
     let last = last_talk(speech)
     let pause = speech.len() - last
     if last == 0 || pause >= ENOUGH {
@@ -278,9 +314,11 @@ pub fn Voice.live(v: Voice, mut take: Take, go: std.sync.Atomic<bool>) -> (Vec<W
     }
     let ended = pause >= ENDED
     if take.gone + last == take.open_to && (take.ready is .Some(_) || !ended) { return ([], take.open.clone()) }
+    let start = std.perf.now_ns()
+    if !ended && start < take.rest_to { return ([], take.open.clone()) }
     take.ready = .None
     let words = v.write_down(mut take, false)?
-    speech = v.speech_in(take.sound)?
+    speech = v.speech_in(mut take)?
     let open: Vec<Word> = []
     let (whole, before) = (ended, take.end)
     let always = std.sync.Atomic.new(true)
@@ -294,6 +332,8 @@ pub fn Voice.live(v: Voice, mut take: Take, go: std.sync.Atomic<bool>) -> (Vec<W
         for w in move take.timed(v.words(tokens, frames, p)) { open.push(w) }
     }
     take.end = before
+    let now = std.perf.now_ns()
+    take.rest_to = now + std.num.min(REST * (now - start) / 2, MOST_REST)
     if !ended && !go.load(.Acquire) { return (words, take.open.clone()) }
     take.open_to = take.gone + last_talk(speech)
     take.open = as_text(open)
@@ -305,7 +345,7 @@ pub fn Voice.live(v: Voice, mut take: Take, go: std.sync.Atomic<bool>) -> (Vec<W
 pub fn Voice.finish(v: Voice, mut take: Take) -> Vec<Word> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
     let ready = std.mem.replace(mut take.ready, .None)
     if move ready is .Some(words) {
-        let speech = v.speech_in(take.sound)?
+        let speech = v.speech_in(mut take)?
         if take.gone + last_talk(speech) == take.open_to {
             if words.len() > 0 { take.end = words[words.len() - 1].to }
             take.forget_all(speech.len())
@@ -316,8 +356,8 @@ pub fn Voice.finish(v: Voice, mut take: Take) -> Vec<Word> needs { std.sys.Fs, s
 }
 
 /// The sound in which somebody talks, with nothing between.
-pub fn Voice.only_speech(v: Voice, take: Take) -> Vec<i16> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
-    let speech = v.speech_in(take.sound)?
+pub fn Voice.only_speech(v: Voice, mut take: Take) -> Vec<i16> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let speech = v.speech_in(mut take)?
     let out: Vec<i16> = []
     for f in 0..speech.len() {
         // 0.2 s around each stretch belongs to it

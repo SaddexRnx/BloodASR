@@ -16,10 +16,14 @@ pub struct Piece { pub from: u64, pub to: u64, pub keep_from: u64, pub keep_to: 
 
 /// For each frame, whether somebody is talking. Speech begins above `on` and ends at `off` or below.
 pub fn Listener.speech(l: Listener, sound: [i16], on: f32, off: f32) -> Vec<bool> needs { std.tasks.Tasks } {
-    let flags: Vec<bool> = Vec.with_capacity(sound.len() / FRAME + 1)
-    let likely = l.hear(sound)
+    talking_in(l.hear(sound), sound.len(), on, off)
+}
+
+/// The same from how likely each sip of `samples` holds speech.
+fn talking_in(likely: [f32], samples: u64, on: f32, off: f32) -> Vec<bool> {
+    let flags: Vec<bool> = Vec.with_capacity(samples / FRAME + 1)
     let (talking, done) = (false, 0u64)
-    for f in 0..(sound.len() + FRAME - 1) / FRAME {
+    for f in 0..(samples + FRAME - 1) / FRAME {
         while done < likely.len() && (done + 1) * SIP <= (f + 1) * FRAME {
             talking = likely[done] > on || (talking && likely[done] > off)
             done += 1

@@ -130,8 +130,8 @@ fn State.among(s: State) -> Vec<str> {
 /// The window and everything in it, until the person quits.
 fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, signs: Signs) needs { System, std.sys.Fs } {
     let s = State.open(folder)
-    let page = Page { canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
-    let pill = Page { canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
+    let page = Page { shown: "", canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
+    let pill = Page { shown: "", canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
     if s.language.len() > 0 { let _ = jobs.send(.Use { language: s.language.clone() }) }
     let visible = !(args.len() > 0 && args[0] == "--quiet")
     if visible { System.show(MAIN, 1) }
@@ -139,8 +139,8 @@ fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.
     let stale = true
     while true {
         let e = Event {}
-        // While somebody speaks, the bars move 25 times a second. Otherwise the app sleeps until something happens.
-        let some = System.next(mut e, if s.hearing != Hearing.Nothing { 40 } else { if s.heard_at >= 0.0 { 60 } else { 4294967295 } })
+        // While somebody speaks, the bars move 16 times a second, in the large window 10 times. Otherwise the app sleeps until something happens.
+        let some = System.next(mut e, if s.hearing == Hearing.NewNote { 100 } else { if s.hearing != Hearing.Nothing { 60 } else { if s.heard_at >= 0.0 { 60 } else { 4294967295 } } })
         if some == 1 {
             stale = true
             if e.kind == SHOWN && e.window == MAIN { visible = e.x == 1 }
@@ -187,7 +187,7 @@ fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.
             for i in 1..LEVELS { s.levels[i - 1] = s.levels[i] }
             s.levels[LEVELS - 1] = if s.ending { 0.0 } else { System.mic_level() }
             if s.hearing == Hearing.Typing { draw_pill(s, mut pill) }
-        }
+        } else { pill.shown = "" }
         if s.heard_at >= 0.0 {
             s.heard_at = System.play_at()
             if s.heard_at < -1.5 { s.message = "No loudspeaker was found." }

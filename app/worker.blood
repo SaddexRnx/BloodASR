@@ -158,10 +158,13 @@ const SURE: f32 = 0.9
 const RATHER: f32 = 0.7
 
 /// Turns to the language that is spoken, if it is not the one in use. False if it takes more speech to tell,
-/// or nobody has spoken yet; `over` if there will not be more.
-fn follow(mut voice: Option<asr.Voice>, take: asr.Take, among: [str], over: bool, news: std.sync.Channel<News>, folder: str) -> bool needs { System, std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
-    let (speech, now) = if voice is .Some(v) { (v.only_speech(take)?, v.language.clone()) } else { return true }
+/// or nobody has spoken yet. `asked` is how much speech there was when it could not be told; `over` if there will not be more.
+fn follow(mut voice: Option<asr.Voice>, mut take: asr.Take, mut asked: u64, among: [str], over: bool, news: std.sync.Channel<News>, folder: str) -> bool needs { System, std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let (speech, now) = if voice is .Some(v) { (v.only_speech(mut take)?, v.language.clone()) } else { return true }
     if speech.len() == 0 || (speech.len() < CLEAR && !over) { return false }
+    // asking is work: once early, and once more when it has to be decided
+    if asked > 0 && speech.len() < AT_MOST && !over { return false }
+    asked = speech.len()
     let guesses = asr.which_language(finder_path(folder), speech[0..std.num.min(speech.len(), 160000)], among)?
     if guesses.len() == 0 { return true }
     let best = guesses[0]
@@ -197,10 +200,11 @@ fn Loudness.add(mut l: Loudness, x: [i16]) {
 /// With languages to choose from, every sentence after a pause may be in another one.
 fn listen(mut voice: Option<asr.Voice>, among: [str], news: std.sync.Channel<News>, signs: Signs, folder: str) needs { System, std.sys.Fs, std.tasks.Tasks } {
     let take = asr.Take.new()
+    if voice is .Some(v) { take = v.new_live() catch { _ => asr.Take.new() } }
     let loud = Loudness { values: [], most: 0.0, n: 0 }
     let b = Vec.filled(16000, 0i16)
     let samples: u64 = 0
-    let known = among.len() < 2
+    let (known, asked, last) = (among.len() < 2, 0u64, "")
     while true {
         let over = !signs.listen.load(.Acquire)
         while true {
@@ -210,22 +214,27 @@ fn listen(mut voice: Option<asr.Voice>, among: [str], news: std.sync.Channel<New
             loud.add(b.view_of()[0..n])
             take.add_samples(b.view_of()[0..n])
         }
-        let made: Option<(Vec<asr.Word>, str)> = try hear_on(mut voice, mut take, mut known, among, over, news, signs, folder)
+        let made: Option<(Vec<asr.Word>, str)> = try hear_on(mut voice, mut take, mut known, mut asked, among, over, news, signs, folder)
         let .Some((words, open)) = move made else { tell(news, .Trouble { why: "The language file cannot be read. Start the app again." }); break }
-        if words.len() > 0 && among.len() > 1 { known = false }
-        tell(news, .Heard { words, open })
+        if words.len() > 0 && among.len() > 1 {
+            known = false
+            asked = 0
+        }
+        // the window draws only when there is something new
+        if words.len() > 0 || open != last { tell(news, .Heard { words, open: open.clone() }) }
+        last = open
         if over { break }
         let _ = try std.tasks.sleep(std.time.millis(if known { 120 } else { 200 }))
     }
     tell(news, .Said { seconds: samples.to_f32() / 16000.0, loud: loud.values })
 }
 
-fn hear_on(mut voice: Option<asr.Voice>, mut take: asr.Take, mut known: bool, among: [str], over: bool, news: std.sync.Channel<News>, signs: Signs, folder: str) -> (Vec<asr.Word>, str) needs { System, std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
-    if !known { known = follow(mut voice, take, among, over, news, folder)? }
+fn hear_on(mut voice: Option<asr.Voice>, mut take: asr.Take, mut known: bool, mut asked: u64, among: [str], over: bool, news: std.sync.Channel<News>, signs: Signs, folder: str) -> (Vec<asr.Word>, str) needs { System, std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    if !known { known = follow(mut voice, mut take, mut asked, among, over, news, folder)? }
     if voice is .Some(v) {
         if over { return (v.finish(mut take)?, "") }
         // before the language is known only silence is worked off
-        if known || v.only_speech(take)?.len() == 0 { return v.live(mut take, signs.listen)? }
+        if known || v.only_speech(mut take)?.len() == 0 { return v.live(mut take, signs.listen)? }
     }
     ([], "")
 }
@@ -274,10 +283,13 @@ fn write_file(mut voice: Option<asr.Voice>, path: str, among: [str], news: std.s
 
 /// The next words of a recording, once its language is known.
 fn write_on(mut voice: Option<asr.Voice>, mut take: asr.Take, mut known: bool, among: [str], over: bool, news: std.sync.Channel<News>, folder: str) -> Vec<asr.Word> needs { System, std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
-    if !known { known = follow(mut voice, take, among, over, news, folder)? }
+    if !known {
+        let asked: u64 = 0
+        known = follow(mut voice, mut take, mut asked, among, over, news, folder)?
+    }
     if voice is .Some(v) {
         if known || over { return v.write_down(mut take, over)? }
-        if v.only_speech(take)?.len() == 0 { return v.write_down(mut take, false)? }
+        if v.only_speech(mut take)?.len() == 0 { return v.write_down(mut take, false)? }
     }
     []
 }
