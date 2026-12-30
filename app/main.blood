@@ -102,7 +102,7 @@ fn State.open(folder: str) -> State needs { System, std.sys.Fs } {
         hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], typed: 0, open: "", steady: 0, levels: Vec.filled(LEVELS, 0.0f32)
         file: .None, file_seconds: 0.0, file_at: 0.0, file_loud: [], file_words: [], file_path: "", can_play: false, heard_at: -1.0, followed: 0, message: "", saving: ""
     }
-    for line in (std.sys.Fs.read_text(settings_path(folder)) ?? "").split("\n") {
+    for line in (std.sys.Fs.read_text(settings_path(folder)) ?? "").replace("\r", "").split("\n") {
         if line.starts_with("language=") { s.language = line[9..line.len()].clone() }
         if line == "auto=1" { s.auto = (try std.sys.Fs.stat(finder_path(folder))).is_ok() }
         if line == "tidy=0" { s.tidy = false }
