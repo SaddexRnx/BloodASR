@@ -191,7 +191,7 @@ static LRESULT CALLBACK on_message(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 // Keys held anywhere. 0: Ctrl and the Windows key, 1: the right Ctrl, 2: F8.
 static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
-    static int ctrl, win, held;
+    static int ctrl, win, held, used;
     KBDLLHOOKSTRUCT *k = (KBDLLHOOKSTRUCT *)l;
     if (code != HC_ACTION || (k->flags & LLKHF_INJECTED && k->dwExtraInfo == 0xB100D)) return CallNextHookEx(NULL, code, w, l);
     int down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
@@ -203,14 +203,19 @@ static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     if (now && !held) {
         held = 1;
         tell(HELD, 0, 0, 0, 0);
-        if (keys == 0) {
-            // Without another key in between, letting go of the Windows key would open the start menu.
-            INPUT i[2] = {{.type = INPUT_KEYBOARD, .ki = {.wVk = 0xE8, .dwExtraInfo = 0xB100D}}, {.type = INPUT_KEYBOARD, .ki = {.wVk = 0xE8, .dwFlags = KEYEVENTF_KEYUP, .dwExtraInfo = 0xB100D}}};
-            SendInput(2, i, sizeof *i);
-        }
+        used = keys == 0;
     } else if (!now && held) { held = 0; tell(LET_GO, 0, 0, 0, 0); }
     else if (held && down && !ours) tell(SPOILED, 0, 0, 0, 0); // a shortcut such as Ctrl+Win+arrow
     if (keys == 2 && ours) return 1;
+    if (used && !down && (v == VK_LWIN || v == VK_RWIN)) {
+        // Letting go of the Windows key opens the start menu, unless another key was pressed in between. So the
+        // key goes up only after one that does nothing. In this order, however slow the computer is.
+        used = 0;
+        INPUT i[3] = {{.type = INPUT_KEYBOARD, .ki = {.wVk = 0xE8, .dwExtraInfo = 0xB100D}}, {.type = INPUT_KEYBOARD, .ki = {.wVk = 0xE8, .dwFlags = KEYEVENTF_KEYUP, .dwExtraInfo = 0xB100D}},
+                      {.type = INPUT_KEYBOARD, .ki = {.wVk = (WORD)v, .dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY, .dwExtraInfo = 0xB100D}}};
+        SendInput(3, i, sizeof *i);
+        return 1;
+    }
     return CallNextHookEx(NULL, code, w, l);
 }
 
