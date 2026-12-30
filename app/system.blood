@@ -45,6 +45,9 @@ shareable extern service System {
 @repr(C) @derive(Copy)
 pub struct Event { kind: u32 = 0, window: u32 = 0, x: i32 = 0, y: i32 = 0, key: u32 = 0 }
 
+/// Whether this is a Mac. It has its own buttons at the top left, and other keys.
+fn is_mac() -> bool { std.os.target() is .MacOs }
+
 const MAIN: u32 = 0
 const PILL: u32 = 1
 

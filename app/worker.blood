@@ -247,7 +247,7 @@ fn write_file(mut voice: Option<asr.Voice>, path: str, among: [str], news: std.s
     let start = std.perf.now_ns()
     let (rate, seconds) = (0u32, 0.0f32)
     let sound = System.sound_open(path, mut rate, mut seconds)
-    if sound == 0 { tell(news, .Trouble { why: "Windows cannot play this file, or it has no sound." }); return }
+    if sound == 0 { tell(news, .Trouble { why: "This file cannot be played here, or it has no sound." }); return }
     defer System.sound_close(sound)
     tell(news, .Opened { seconds })
     let r = Resampler.new(rate.to_u64())

@@ -31,11 +31,13 @@ static void on_sound(void *own, AudioQueueRef q, AudioQueueBufferRef b, const Au
     AudioQueueEnqueueBuffer(q, b, 0, NULL);
 }
 
-// 1 if the microphone listens, 0 if there is none, -1 if the Mac does not allow it.
+// 1 if the microphone listens, 0 if there is none, -1 if the Mac does not allow it, -2 if it asks the person now.
+// Until they answer only silence would come, and the first sentence would be lost.
 int32_t asr_mic_open(void) {
     if (mic) return 1;
     AVAuthorizationStatus said = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (said == AVAuthorizationStatusDenied || said == AVAuthorizationStatusRestricted) return -1;
+    if (said == AVAuthorizationStatusNotDetermined) { [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL yes) { (void)yes; asr_wake(); }]; return -2; }
     AudioObjectPropertyAddress which = {kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, 0};
     AudioDeviceID device = 0;
     UInt32 bytes = sizeof device;
@@ -49,7 +51,6 @@ int32_t asr_mic_open(void) {
         AudioQueueBufferRef b;
         if (!AudioQueueAllocateBuffer(mic, 1600, &b)) AudioQueueEnqueueBuffer(mic, b, 0, NULL);
     }
-    // The first time, the Mac asks the person here. Until they answer, only silence comes.
     if (AudioQueueStart(mic, NULL)) { asr_mic_close(); return 0; }
     return 1;
 }
