@@ -189,6 +189,9 @@ pub fn Take.add(mut t: Take, bytes: [u8]) {
     }
 }
 
+/// Adds samples, 16,000 a second.
+pub fn Take.add_samples(mut t: Take, x: [i16]) { for v in x { t.sound.push(v) } }
+
 pub fn Take.waiting(t: Take) -> u64 { t.sound.len() }
 
 /// For each frame, whether somebody is talking.
