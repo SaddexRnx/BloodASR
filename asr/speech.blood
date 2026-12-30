@@ -1,0 +1,116 @@
+namespace asr
+
+/// Is somebody talking? Silero's small network: 32 ms of sound in, how likely speech is out.
+pub struct Listener {
+    waves: Plain
+    convs: Vec<Plain>
+    stride: Vec<u64>
+    from_input: Plain
+    from_state: Plain
+    out: Vec<f32>
+    out_bias: f32
+}
+
+/// Samples it takes at a time.
+pub const SIP: u64 = 512
+/// Sips worked out together. Only the last step, the memory, has to go one by one.
+const SIPS: u64 = 16
+const MEMORY: u64 = 128
+
+pub fn Listener.open(m: ModelFile) -> Listener needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let convs: Vec<Plain> = []
+    let sizes = [129u64, 128, 64, 64, 128]
+    for i in 0..4 {
+        let (cin, cout) = (sizes[i], sizes[i + 1])
+        convs.push(Plain.new(m.floats("vad.encoder.$i.reparam_conv.weight", cout * cin * 3)?, cin * 3, m.floats("vad.encoder.$i.reparam_conv.bias", cout)?))
+    }
+    let bias = m.floats("vad.decoder.rnn.bias_ih", 4 * MEMORY)?
+    let more = m.floats("vad.decoder.rnn.bias_hh", 4 * MEMORY)?
+    Listener {
+        waves: Plain.new(m.floats("vad.stft.forward_basis_buffer", 258 * 256)?, 256, [])
+        convs
+        stride: [1, 2, 2, 1]
+        from_input: Plain.new(m.floats("vad.decoder.rnn.weight_ih", 4 * MEMORY * MEMORY)?, MEMORY, bias)
+        from_state: Plain.new(m.floats("vad.decoder.rnn.weight_hh", 4 * MEMORY * MEMORY)?, MEMORY, more)
+        out: m.floats("vad.decoder.decoder.2.weight", MEMORY)?
+        out_bias: m.floats("vad.decoder.decoder.2.bias", 1)?[0]
+    }
+}
+
+/// How likely each whole sip of the sound holds speech, from 0 to 1.
+pub fn Listener.hear(l: Listener, sound: [i16]) -> Vec<f32> needs { std.tasks.Tasks } {
+    let sips = sound.len() / SIP
+    let out: Vec<f32> = Vec.with_capacity(sips)
+    let cell = Vec.filled(2 * MEMORY, 0.0f32)
+    let g = Vec.filled(4 * MEMORY, 0.0f32)
+    let more = Vec.filled(4 * MEMORY, 0.0f32)
+    let all = std.tasks.par_map_dynamic<u64, Vec<f32>>([i for i in 0..(sips + SIPS - 1) / SIPS], 1) { i => l.look(sound, i * SIPS, std.num.min(SIPS, sips - i * SIPS)) }
+    for seen in all {
+        for i in 0..seen.len() / (4 * MEMORY) {
+            l.from_state.apply(cell[0..MEMORY], mut more)
+            for k in 0..4 * MEMORY { g[k] = seen[i * 4 * MEMORY + k] + more[k] }
+            remember(g, mut cell)
+            let sum = l.out_bias
+            for k in 0..MEMORY { sum += std.f32.max(cell[k], 0.0) * l.out[k] }
+            out.push(sigmoid(sum))
+        }
+    }
+    out
+}
+
+/// What sips `from` to `from` + n send to the memory cell.
+fn Listener.look(l: Listener, sound: [i16], from: u64, n: u64) -> Vec<f32> {
+    // Each sip is seen with 64 samples from before and 64 mirrored at its end, as 4 windows of 256.
+    let frames = Vec.filled(n * 4 * 256, 0.0f32)
+    let near = Vec.filled(640, 0.0f32)
+    for s in 0..n {
+        let at = (from + s) * SIP
+        for i in 0..576 { near[i] = if at + i >= 64 { sound[at + i - 64].to_f32() / 32768.0 } else { 0.0 } }
+        for i in 0..64 { near[576 + i] = near[574 - i] }
+        for t in 0..4 { for i in 0..256 { frames[(s * 4 + t) * 256 + i] = near[t * 128 + i] } }
+    }
+    let waves = Vec.filled(n * 4 * 258, 0.0f32)
+    l.waves.apply(frames, mut waves)
+    let h = Vec.filled(n * 4 * 129, 0.0f32)
+    for t in 0..n * 4 {
+        for k in 0..129 {
+            let (re, im) = (waves[t * 258 + k], waves[t * 258 + 129 + k])
+            h[t * 129 + k] = (re * re + im * im).sqrt()
+        }
+    }
+    let windows: u64 = 4
+    for i in 0..4 {
+        let c = l.convs.get_view(i) ?? l.waves
+        let deep = c.cols / 3
+        let left = (windows - 1) / l.stride[i] + 1
+        let rows = Vec.filled(n * left * c.cols, 0.0f32)
+        for s in 0..n {
+            for r in 0..left {
+                for j in 0..3 {
+                    let w = r * l.stride[i] + j
+                    if w >= 1 && w <= windows { for k in 0..deep { rows[(s * left + r) * c.cols + 3 * k + j] = h[(s * windows + w - 1) * deep + k] } }
+                }
+            }
+        }
+        h = Vec.filled(n * left * c.outs, 0.0f32)
+        c.apply(rows, mut h)
+        for k in 0..h.len() { h[k] = std.f32.max(h[k], 0.0) }
+        windows = left
+    }
+    let seen = Vec.filled(n * 4 * MEMORY, 0.0f32)
+    l.from_input.apply(h, mut seen)
+    seen
+}
+
+/// One step of a memory cell (LSTM). `g` holds its four gates: in, forget, new, out.
+/// `m` holds what it says, then what it keeps.
+pub fn remember(g: [f32], mut m: [f32]) {
+    let n = m.len() / 2
+    let i: u64 = 0
+    while i < n {
+        let c = fma8(sigmoid8(at8(g, n + i)), at8(m, n + i), sigmoid8(at8(g, i)) * tanh8(at8(g, 2 * n + i)))
+        put8(c, mut m, n + i)
+        put8(sigmoid8(at8(g, 3 * n + i)) * tanh8(c), mut m, i)
+        i += 8
+    }
+}

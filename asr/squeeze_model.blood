@@ -1,0 +1,97 @@
+namespace asr
+
+/// A part of the new file.
+struct Made { name: str, kind: u8, rows: u64, cols: u64, body: Vec<u8> }
+
+fn shares_as_bytes(odds: Odds) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for s in odds.share { b.push_u16_le(s.to_u16()) }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// The symbols squeezed, their odds in front.
+fn with_odds(x: [u8]) -> Vec<u8> {
+    let counts = Vec.filled(256, 0u64)
+    for s in x { counts[s.to_u64()] += 1 }
+    let odds = Odds.new(counts, 256)
+    let out = shares_as_bytes(odds)
+    for b in squeeze(x, Vec.filled(x.len(), 0u16), odds) { out.push(b) }
+    out
+}
+
+/// Scales as symbols: 32nds of a power of two, counted down from the largest. One that is more than
+/// 250 times smaller than the largest is as good as nothing.
+fn scales_as_symbols(scale: [f32], mut all: Vec<u8>) -> f32 {
+    let high: f32 = 0.0
+    for s in scale { high = std.f32.max(high, s) }
+    let middle = if high > 0.0 { high / (127.0 / SCALE_STEP).exp2() } else { 1.0 }
+    for s in scale {
+        let symbol = if s > 0.0 { ((s / middle).log2() * SCALE_STEP + 128.0).round() } else { 0.0 }
+        all.push(symbol.clamp(0.0, 255.0).to_u8())
+    }
+    middle
+}
+
+/// Writes the plain model `from` as a squeezed one.
+pub fn squeeze_model(from: str, to: str) needs { std.sys.Fs, std.sys.Stdio } fails { BadModel, std.sys.IoError } {
+    let m = ModelFile.open(Place.file(from)?)?
+    let names = [k.clone() for k in m.parts.keys_view()]
+    // The odds of 4-bit weights are the same for all matrices, so they are counted first.
+    let counts = Vec.filled(KINDS * 16, 0u64)
+    for k in 0..KINDS { for i in 0..16 { counts[k * 16 + i] = 1 } }
+    for name in names {
+        if m.part(name)?.kind is .Four {
+            let (symbols, kinds) = places(m.codes(name)?.codes)
+            for i in 0..symbols.len() { counts[kinds[i].to_u64() * 16 + symbols[i].to_u64()] += 1 }
+        }
+    }
+    let odds = Odds.new(counts, 16)
+    let made: Vec<Made> = [Made { name: "odds", kind: 0, rows: KINDS, cols: 16, body: shares_as_bytes(odds) }]
+    let scales: Vec<u8> = []
+    for name in names {
+        let p = m.part(name)?
+        let (kind, body) = match p.kind {
+            .Four | .Eight => {
+                let c = m.codes(name)?
+                let b = std.bytes.Bytes.new()
+                b.push_u32_le(scales.len().to_u32())
+                b.push_u32_le(scales_as_symbols(c.scale, mut scales).to_bits())
+                if c.four {
+                    let (symbols, kinds) = places(c.codes)
+                    b.push_bytes(squeeze(symbols, kinds, odds))
+                } else {
+                    b.push_bytes(with_odds(c.codes))
+                }
+                (if c.four { 5u8 } else { 6u8 }, std.bytes.Bytes.into_vec(move b))
+            }
+            .Floats if p.rows * p.cols > 16 => {
+                let b = std.bytes.Bytes.new()
+                for v in m.floats(name, p.rows * p.cols)? { b.push_u16_le(v.to_f16().to_bits()) }
+                (4u8, std.bytes.Bytes.into_vec(move b))
+            }
+            .Floats => (0u8, m.read(name)?.1)
+            _ => (3u8, m.read(name)?.1)
+        }
+        made.push(Made { name: name.clone(), kind, rows: p.rows, cols: p.cols, body })
+    }
+    made.push(Made { name: "scales", kind: 0, rows: 1, cols: scales.len(), body: with_odds(scales) })
+    let head: u64 = 8
+    for p in made { head += p.name.len() + 26 }
+    let out = std.bytes.Bytes.new()
+    out.push_str("ASR0")
+    out.push_u32_le(made.len().to_u32())
+    let at = head
+    for p in made {
+        out.push_byte(p.name.len().to_u8())
+        out.push_str(p.name)
+        out.push_byte(p.kind)
+        out.push_u32_le(p.rows.to_u32())
+        out.push_u32_le(p.cols.to_u32())
+        out.push_u64_le(at)
+        out.push_u64_le(p.body.len())
+        at += p.body.len()
+    }
+    for p in made { out.push_bytes(p.body) }
+    std.sys.Stdio.eprintln("${out.len()} bytes")
+    std.sys.Fs.write(to, std.bytes.Bytes.into_vec(move out))?
+}

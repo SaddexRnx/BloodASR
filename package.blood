@@ -1,0 +1,6 @@
+Package {
+    name: "bloodasr"
+    version: "0.1.0"
+    entry: "asr.main"
+    ffi: Ffi { symbols: ["memfd_create", "mallopt"] }
+}

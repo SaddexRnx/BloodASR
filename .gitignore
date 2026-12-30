@@ -1,0 +1,7 @@
+.blood/
+__pycache__/
+*.asr
+*.small
+*.ready
+/out/
+perf.data*

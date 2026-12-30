@@ -1,0 +1,137 @@
+namespace asr
+
+/// Sound to 25 rows of 512 numbers a second. Six stacks of layers, each at its own pace:
+/// 50, 25, 12.5, 6.25, 12.5 and 25 frames a second.
+///
+/// Only the plan is kept in memory. The weights, 37 MB of them, pass through a small part at a time.
+pub struct Encoder {
+    ear: Ear
+    /// Added to every frame: which language to expect.
+    language: Vec<f32>
+    stacks: Vec<Stack>
+    /// Shares of the frames that become one, at the very end.
+    last: Vec<f32>
+}
+
+struct Stack {
+    dim: u64
+    /// Frames of the input that become one here.
+    pace: u64
+    layers: Vec<Layer>
+    down: Vec<f32>
+    keep: Vec<f32>
+}
+
+/// Numbers in a row of the encoder's answer.
+pub const HEARD: u64 = 512
+
+pub fn Encoder.open(m: ModelFile) -> Encoder needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let stacks: Vec<Stack> = []
+    for s in 0..m.number("n_stacks", 16)? {
+        let dim = m.number("encoder_dim.$s", 4096)?
+        let pace = m.number("downsampling_factor.$s", 64)?
+        let (heads, taps) = (m.number("num_heads.$s", 64)?, m.number("cnn_module_kernel.$s", 255)?)
+        let name = if pace == 1 { "encoder.encoders.$s" } else { "encoder.encoders.$s.encoder" }
+        if dim % 64 != 0 || dim == 0 || pace == 0 || heads == 0 || taps % 2 != 1 || m.number("query_head_dim.$s", 999)? != ASK || m.number("pos_head_dim.$s", 999)? != PLACE || m.number("pos_dim", 999)? != PLACE_IN {
+            fail BadModel { why: "the encoder has a shape this program does not know" }
+        }
+        stacks.push(Stack {
+            dim, pace
+            layers: [Layer { name: "$name.layers.$i", dim, heads, taps } for i in 0..m.number("num_encoder_layers.$s", 64)?]
+            down: if pace == 1 { [1.0] } else { shares_of(m.floats("encoder.encoders.$s.downsample.bias", pace)?) }
+            keep: if pace == 1 { Vec.filled(dim, 1.0f32) } else { m.floats("encoder.encoders.$s.out_combiner.bypass_scale", dim)? }
+        })
+    }
+    if stacks.len() == 0 { fail BadModel { why: "the encoder has no layers" } }
+    Encoder {
+        ear: Ear.new()
+        language: m.floats("lang_embed.weight", stacks[0].dim)?
+        last: shares_of(m.floats("encoder.downsample_output.bias", 2)?)
+        stacks
+    }
+}
+
+fn shares_of(bias: [f32]) -> Vec<f32> {
+    let sum: f32 = 0.0
+    for b in bias { sum += b.exp() }
+    [b.exp() / sum for b in bias]
+}
+
+/// Rows between stacks. They wait there while the layers work, so they are kept in 16 bits.
+struct Waiting { dim: u64, x: Vec<f16> }
+
+fn Waiting.at(w: Waiting, i: u64) -> simd<f32, 8> { std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(w.x, i)) }
+
+/// Every `k.len()` rows as one, by the shares in k, with `dim` numbers each: some are left out or zero.
+/// The last row stands in for missing ones.
+fn Waiting.slower(w: Waiting, dim: u64, k: [f32]) -> Vec<f32> {
+    let t = w.x.len() / w.dim
+    let n = (t + k.len() - 1) / k.len()
+    let y = Vec.filled(n * dim, 0.0f32)
+    for i in 0..n {
+        for j in 0..k.len() {
+            let from = std.num.min(i * k.len() + j, t - 1) * w.dim
+            let c: u64 = 0
+            while c < std.num.min(dim, w.dim) {
+                put8(fma8(wide(k[j]), w.at(from + c), at8(y, i * dim + c)), mut y, i * dim + c)
+                c += 8
+            }
+        }
+    }
+    y
+}
+
+/// What the layers made of the rows, back at their old pace, and mixed with what they were before.
+fn Stack.mix(s: Stack, w: Waiting, y: [f32]) -> Waiting {
+    let t = w.x.len() / w.dim
+    let x = Vec.filled(t * s.dim, 0.0f32.to_f16())
+    for i in 0..t {
+        let c: u64 = 0
+        while c < s.dim {
+            let old = if c < w.dim { w.at(i * w.dim + c) } else { wide(0.0) }
+            let new = fma8(at8(y, i / s.pace * s.dim + c) - old, at8(s.keep, c), old)
+            std.simd.f16x8.store_slice(std.simd.f32x8.to_f16(new), mut x, i * s.dim + c)
+            c += 8
+        }
+    }
+    Waiting { dim: s.dim, x }
+}
+
+/// What the encoder makes of a piece of sound (16,000 samples a second): rows of HEARD numbers, 25 a second.
+pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let n = frames_after(frames_in(sound.len()))
+    if n == 0 { return [] }
+    let now = e.start(m, sound, n)?
+    sound = []
+    // Each stack passes its first numbers on. The answer takes every number from the last stack that had it.
+    let heard = Vec.filled((n + 1) / 2 * HEARD, 0.0f32)
+    for s in e.stacks {
+        let y = now.slower(s.dim, s.down)
+        let places = relative_places(y.len() / s.dim)
+        for l in s.layers { l.run(m, mut y, places)? }
+        now = s.mix(now, y)
+        let z = now.slower(std.num.min(s.dim, HEARD), e.last)
+        let width = std.num.min(s.dim, HEARD)
+        for i in 0..z.len() / width { for c in 0..width { heard[i * HEARD + c] = z[i * width + c] } }
+    }
+    heard
+}
+
+/// The first rows, `n` of them, out of the sound.
+fn Encoder.start(e: Encoder, m: ModelFile, sound: [f32], n: u64) -> Waiting needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let front = Front.open(m)?
+    let dim = e.language.len()
+    if front.out.outs != dim { fail BadModel { why: "its first layers do not fit" } }
+    let x = Vec.filled(n * dim, 0.0f32.to_f16())
+    std.tasks.par_for_chunks_mut(mut x, STRETCH * dim) { i, mut part =>
+        let y = Vec.filled(part.len(), 0.0f32)
+        front.stretch(e.ear, sound, n, i * STRETCH, mut y)
+        for r in 0..y.len() / dim { add(mut y[r * dim..(r + 1) * dim], e.language) }
+        let c: u64 = 0
+        while c < y.len() {
+            std.simd.f16x8.store_slice(std.simd.f32x8.to_f16(at8(y, c)), mut part, c)
+            c += 8
+        }
+    }
+    Waiting { dim, x }
+}

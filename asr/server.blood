@@ -1,0 +1,105 @@
+namespace asr
+
+/// The recording the page is sending now. There is one page, so there is one recording.
+struct Desk { take: Take }
+
+/// Largest request: 100 s of sound is 3,200,000 bytes.
+const LARGEST: u64 = 4_000_000
+const HANDS: u64 = 6
+
+struct Request { line: str, head: str, body: Vec<u8> }
+
+/// Shows the page on this computer only, until the program is stopped.
+pub fn serve(v: Voice, language: str, listener: std.os.Fd, port: u16) needs { std.sys.Net, std.sys.Fs, std.tasks.Tasks } {
+    let desk = std.sync.Mutex.new(Desk { take: Take.new() })
+    // A browser may open connections and say nothing on them, so several are served side by side.
+    std.tasks.par_for([i for i in 0..HANDS]) { _ =>
+        while true {
+            if (try std.sys.Net.accept(listener)).ok() is .Some(fd) { answer(v, language, desk, port, move fd) }
+        }
+    }
+    let _ = std.sync.Mutex.into_inner(move desk)
+}
+
+fn answer(v: Voice, language: str, desk: std.sync.Mutex<Desk>, port: u16, move fd: std.os.Fd) needs { std.sys.Net, std.sys.Fs, std.tasks.Tasks } {
+    defer std.sys.Net.close_quiet(move fd)
+    let got = with_timeout(std.time.seconds(20)) { read_request(fd) } catch { std.tasks.Timeout { .. } => .None }
+    let .Some(r) = got else { return }
+    let (status, kind, body) = reply(v, language, desk, port, r)
+    let head = "HTTP/1.1 $status\r\nContent-Type: $kind; charset=utf-8\r\nContent-Length: ${body.len()}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src data:\r\n\r\n"
+    let _ = try std.sys.Net.send(fd, "$head$body")
+}
+
+/// One request, or nothing if it makes no sense.
+fn read_request(fd: std.os.Fd) -> Option<Request> needs { std.sys.Net } {
+    let b = std.bytes.Bytes.new()
+    let end: u64 = 0
+    while end == 0 {
+        if (std.sys.Net.recv_upto(fd, mut b, 65536) ?? 0) == 0 || b.len() > LARGEST { return .None }
+        end = head_end(b.view_of())
+        if end == 0 && b.len() > 16384 { return .None }
+    }
+    let .Some(head) = (try std.text.from_utf8_slice(b.view_of()[0..end])).ok() else { return .None }
+    let size = std.num.parse_u64(header(head, "content-length") ?? "0") ?? LARGEST + 1
+    if size > LARGEST { return .None }
+    while b.len() < end + size { if (std.sys.Net.recv_upto(fd, mut b, end + size - b.len()) ?? 0) == 0 { return .None } }
+    let lines = head.lines()
+    .Some(Request { line: lines[0].clone(), body: b.view_of()[end..end + size].to_vec(), head })
+}
+
+/// Where the body starts, or 0 if the head is not over yet.
+fn head_end(b: [u8]) -> u64 {
+    let i: u64 = 0
+    while i + 4 <= b.len() {
+        if b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n' { return i + 4 }
+        i += 1
+    }
+    0
+}
+
+fn header(head: str, name: str) -> Option<str> {
+    for line in head.lines() {
+        if (try line.find(":")).ok() is .Some(at) { if line[0..at].lower() == name { return .Some(line[at + 1..line.len()].trim()) } }
+    }
+    .None
+}
+
+/// Other web pages must not be able to use this program: the browser says for whom a request is
+/// and where it comes from, and both have to be this page.
+fn from_our_page(head: str, port: u16) -> bool {
+    let host = header(head, "host") ?? ""
+    if host != "127.0.0.1:$port" && host != "localhost:$port" { return false }
+    if header(head, "origin") is .Some(o) { return o == "http://$host" }
+    true
+}
+
+fn reply(v: Voice, language: str, desk: std.sync.Mutex<Desk>, port: u16, r: Request) -> (str, str, str) needs { std.sys.Fs, std.tasks.Tasks } {
+    if !from_our_page(r.head, port) { return ("403 Forbidden", "text/plain", "This page is not allowed to do that.") }
+    if r.line.starts_with("GET / ") { return ("200 OK", "text/html", PAGE.replace("{{language}}", language)) }
+    // A recording comes in parts: the first starts a new one, the last ends it.
+    let (first, last, live) = (r.line.starts_with("POST /first "), r.line.starts_with("POST /last "), r.line.starts_with("POST /live "))
+    if !first && !last && !live && !r.line.starts_with("POST /next ") { return ("404 Not Found", "text/plain", "There is nothing here.") }
+    let done = desk.with { mut d =>
+        if first { d.take = Take.new() }
+        d.take.add(r.body)
+        let made: Option<(Vec<Word>, str)> = if live { try v.live(mut d.take) } else { try finished(v, mut d.take, last) }
+        made
+    }
+    let .Some((words, open)) = done else { return ("500 Internal Server Error", "text/plain", "The model could not be read. Start the program again.") }
+    let out = "{\"open\":${std.json.encode(open)},\"words\":["
+    for i in 0..words.len() {
+        if i > 0 { out.push(",") }
+        out.push("[${std.json.encode(words[i].text)},${words[i].from},${words[i].to}]")
+    }
+    out.push("]}")
+    ("200 OK", "application/json", out)
+}
+
+fn finished(v: Voice, mut take: Take, last: bool) -> (Vec<Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } { (v.write_down(mut take, last)?, "") }
+
+test "only our own page is let in" {
+    assert from_our_page("GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n", 8080)
+    assert from_our_page("POST /next HTTP/1.1\r\nHost: localhost:8080\r\nOrigin: http://localhost:8080\r\n\r\n", 8080)
+    assert !from_our_page("POST /next HTTP/1.1\r\nHost: localhost:8080\r\nOrigin: https://evil.example\r\n\r\n", 8080)
+    assert !from_our_page("GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n", 8080)
+}

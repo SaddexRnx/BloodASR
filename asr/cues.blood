@@ -1,0 +1,55 @@
+namespace asr
+
+/// Longest line of a subtitle in letters, longest subtitle in seconds, and the pause that ends one.
+const LETTERS: u64 = 42
+const SECONDS: f32 = 5.0
+const PAUSE: f32 = 0.6
+
+fn ends_sentence(w: str) -> bool {
+    for mark in [".", "?", "!", "…", "؟", "۔", "।", "。", "？", "！"] { if w.ends_with(mark) { return true } }
+    false
+}
+
+fn letters(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() { n += 1 }
+    n
+}
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// 00:01:02,345
+fn clock(seconds: f32) -> str {
+    let ms = (seconds.to_f64() * 1000.0).round().to_u64()
+    let rest = ms % 1000
+    let zeros = if rest < 10 { "00" } else { if rest < 100 { "0" } else { "" } }
+    "${two(ms / 3600000)}:${two(ms / 60000 % 60)}:${two(ms / 1000 % 60)},$zeros$rest"
+}
+
+/// The words as subtitles (SRT).
+pub fn subtitles(words: [Word]) -> str {
+    let out = ""
+    let line = ""
+    let (count, from, to) = (1u64, 0.0f32, 0.0f32)
+    for w in words {
+        let full = letters(line) + 1 + letters(w.text) > LETTERS || w.to - from > SECONDS || w.from - to > PAUSE || ends_sentence(line)
+        if line.len() > 0 && full {
+            out.push("$count\n${clock(from)} --> ${clock(to)}\n$line\n\n")
+            count += 1
+            line = ""
+        }
+        if line.len() == 0 { from = w.from } else { line.push(between(line)) }
+        line.push(w.text)
+        to = w.to
+    }
+    if line.len() > 0 { out.push("$count\n${clock(from)} --> ${clock(to)}\n$line\n\n") }
+    out
+}
+
+test "subtitles end with sentences and pauses" {
+    let words = [
+        Word { text: "Hello.", from: 0.5, to: 1.0 }, Word { text: "It", from: 1.0, to: 1.2 },
+        Word { text: "works", from: 1.2, to: 1.5 }, Word { text: "now", from: 3661.25, to: 3661.5 },
+    ]
+    assert subtitles(words) == "1\n00:00:00,500 --> 00:00:01,000\nHello.\n\n2\n00:00:01,000 --> 00:00:01,500\nIt works\n\n3\n01:01:01,250 --> 01:01:01,500\nnow\n\n"
+}

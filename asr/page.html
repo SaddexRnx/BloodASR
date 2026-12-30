@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BloodASR</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%23e0243c' fill-rule='evenodd' d='M128 8c4 0 7 2 9.5 5.5C163 48 214 112 214 164a86 86 0 0 1-172 0C42 112 93 48 118.5 13.5 121 10 124 8 128 8ZM80 155a9 9 0 0 1 18 0v24a9 9 0 0 1-18 0ZM119 119a9 9 0 0 1 18 0v86a9 9 0 0 1-18 0ZM158 145a9 9 0 0 1 18 0v42a9 9 0 0 1-18 0Z'/%3E%3C/svg%3E">
+<style>
+:root{--paper:#e8edf0;--ink:#0f2230;--soft:#51626e;--deep:#0f2230;--wave:#5f8296;--done:#a8e4ef;--line:#c3ced5}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:17px/1.65 system-ui,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:9px;align-items:center;padding:13px 20px;font-size:19px;letter-spacing:-.02em}
+#strip{background:var(--deep);color:#eaf5f8;height:min(44vh,360px);position:relative;cursor:pointer;display:block;width:100%;border:0;font:inherit;padding:0}
+#strip:focus-visible,.do:focus-visible{outline:3px solid #2b7fa3;outline-offset:3px}
+#strip.over{background:#17405a}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#ask{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px}
+#ask b{font-size:clamp(24px,4.2vw,40px);line-height:1.2;font-weight:600;letter-spacing:-.01em}
+#ask span{color:#a9c3cf;margin-top:10px}
+main{width:min(74ch,100% - 40px);margin:26px auto 60px;flex:1}
+#bar{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;min-height:44px;color:var(--soft);font-size:15px}
+#state{flex:1 1 220px}
+.do{background:var(--ink);color:#fff;border:0;border-radius:5px;padding:9px 16px;font:inherit;font-size:15px;cursor:pointer}
+.do:hover{background:#26485c}
+.go{background:#e0243c}.go:hover{background:#c01a30}
+.do[hidden]{display:none}
+#text p{margin-top:18px;display:grid;grid-template-columns:64px 1fr;gap:14px}
+#text time{color:var(--soft);font-size:14px;line-height:2;font-variant-numeric:tabular-nums}
+#text p span{font-size:19px}
+#text .open{color:var(--soft)}
+@media(max-width:560px){#text p{grid-template-columns:1fr;gap:0}}
+</style>
+<header><svg viewBox="0 0 256 256" width="26" height="26" aria-hidden="true"><path fill="#e0243c" fill-rule="evenodd" d="M128 8c4 0 7 2 9.5 5.5C163 48 214 112 214 164a86 86 0 0 1-172 0C42 112 93 48 118.5 13.5 121 10 124 8 128 8ZM80 155a9 9 0 0 1 18 0v24a9 9 0 0 1-18 0ZM119 119a9 9 0 0 1 18 0v86a9 9 0 0 1-18 0ZM158 145a9 9 0 0 1 18 0v42a9 9 0 0 1-18 0Z"/></svg><b>BloodASR</b></header>
+<button id="strip" aria-label="Choose a sound or video file"><canvas id="wave"></canvas><div id="ask"><b>Drop a recording or a video</b><span>or click to choose a file</span></div></button>
+<main>
+<div id="bar"><div id="state" role="status">Nothing leaves this computer.</div>
+<button class="do go" id="mic">Speak</button><button class="do" id="copy" hidden>Copy text</button><button class="do" id="srt" hidden>Save subtitles</button></div>
+<div id="text" dir="auto" lang="{{language}}"></div>
+</main>
+<input type="file" id="file" accept="audio/*,video/*" hidden>
+<script>
+const RATE=16000,PART=100*RATE,$=i=>document.getElementById(i),strip=$('strip'),canvas=$('wave')
+let words=[],peaks=[],done=0,name='',busy=false
+const clock=s=>{s=Math.floor(s);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')}
+const say=t=>$('state').textContent=t
+
+function draw(){
+  const w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio,g=canvas.getContext('2d')
+  if(!peaks.length)return
+  const css=getComputedStyle(document.documentElement),step=3*devicePixelRatio,n=Math.floor(w/step)
+  for(let i=0;i<n;i++){
+    const a=Math.floor(i*peaks.length/n),b=Math.max(a+1,Math.floor((i+1)*peaks.length/n))
+    let p=0;for(let j=a;j<b;j++)p=Math.max(p,peaks[j])
+    const y=Math.max(devicePixelRatio,p*h*.8)
+    g.fillStyle=css.getPropertyValue(i/n<done?'--done':'--wave')
+    g.fillRect(i*step,(h-y)/2,step*.62,y)
+  }
+}
+addEventListener('resize',draw)
+
+async function load(file){
+  // the browser reads the file, whatever it is, and gives plain sound
+  const box=new AudioContext({sampleRate:RATE}),sound=await box.decodeAudioData(await file.arrayBuffer())
+  box.close()
+  const out=new Int16Array(sound.length),all=[]
+  for(let c=0;c<sound.numberOfChannels;c++)all.push(sound.getChannelData(c))
+  for(let i=0;i<out.length;i++){let v=0;for(const c of all)v+=c[i];v/=all.length;out[i]=Math.max(-32768,Math.min(32767,Math.round(v*32768)))}
+  return out
+}
+
+function measure(sound){
+  const each=Math.max(1,Math.floor(sound.length/3000));peaks=[];let top=1
+  for(let i=0;i<sound.length;i+=each){let p=0;for(let j=i;j<Math.min(i+each,sound.length);j++)p=Math.max(p,Math.abs(sound[j]));peaks.push(p);top=Math.max(top,p)}
+  peaks=peaks.map(p=>p/top)
+}
+
+const glue=t=>/[，。、；：？！]$/.test(t)?'':' '
+const over=/[.?!…؟۔।。？！]$/
+function show({words:more,open}){
+  document.querySelector('.open')?.remove()
+  for(const w of more){
+    const last=words[words.length-1],box=$('text').lastElementChild
+    if(!last||!box||w[1]-last[2]>1.5||(over.test(last[0])&&box.lastChild.textContent.length>240)){
+      const p=document.createElement('p'),t=document.createElement('time'),s=document.createElement('span')
+      t.textContent=clock(w[1]);s.dir='auto';s.textContent=w[0];p.append(t,s);$('text').append(p)
+    }else box.lastChild.textContent+=glue(last[0])+w[0]
+    words.push(w)
+  }
+  if(open){const p=document.createElement('p'),s=document.createElement('span');p.className='open';s.dir='auto';s.textContent=open;p.append(document.createElement('time'),s);$('text').append(p)}
+}
+
+async function run(file){
+  if(busy||!file)return
+  busy=true;words=[];done=0;peaks=[];name=file.name.replace(/\.[^.]*$/,'');$('text').textContent='';$('ask').hidden=true;$('ask').style.display='none'
+  $('copy').hidden=$('srt').hidden=true;say('Reading '+file.name);draw()
+  try{
+    let sound
+    try{sound=await load(file)}catch{throw 'This browser cannot read '+file.name+'. Try an MP3, MP4 or WAV file.'}
+    measure(sound);draw()
+    const begin=performance.now(),length=sound.length/RATE
+    for(let i=0,n=0;;n++){
+      const part=sound.subarray(i,i+PART);i+=part.length
+      const last=i>=sound.length
+      if(n===0&&last){show(await send('first',part));show(await send('last',new Int16Array(0)))}
+      else show(await send(n===0?'first':last?'last':'next',part))
+      done=i/sound.length;draw();say(clock(i/RATE)+' of '+clock(length))
+      if(last)break
+    }
+    const took=(performance.now()-begin)/1000
+    say(words.length?clock(length)+' written in '+(took<60?took.toFixed(1)+' seconds':clock(took)):'No speech found in '+file.name+'.')
+    $('copy').hidden=$('srt').hidden=!words.length
+  }catch(e){say(typeof e==='string'?e:'The program stopped answering. Start it again and reload this page.')}
+  busy=false
+}
+
+async function send(step,part){
+  const r=await fetch('/'+step,{method:'POST',body:part.slice()})
+  if(!r.ok)throw new Error(r.status)
+  return r.json()
+}
+
+// Live: about twice a second the new sound goes to the program, and the open sentence comes back.
+async function speak(){
+  if(busy)return
+  let stream
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:false}})}catch{return say('The browser did not allow the microphone.')}
+  busy=true;words=[];done=1;peaks=Array(600).fill(0);name='speech';$('text').textContent='';$('ask').style.display='none';$('copy').hidden=$('srt').hidden=true
+  const box=new AudioContext({sampleRate:RATE}),mic=box.createMediaStreamSource(stream),tap=box.createScriptProcessor(1024,1,1)
+  let waiting=[],on=true,total=0
+  tap.onaudioprocess=e=>{
+    const x=e.inputBuffer.getChannelData(0),out=new Int16Array(x.length);let p=0
+    for(let i=0;i<x.length;i++){out[i]=Math.max(-32768,Math.min(32767,Math.round(x[i]*32768)));p=Math.max(p,Math.abs(x[i]))}
+    waiting.push(out);total+=x.length;peaks.push(Math.min(1,p*2));peaks.shift();draw()
+  }
+  mic.connect(tap);tap.connect(box.destination)
+  $('mic').textContent='Stop';stop=()=>{on=false}
+  const take=()=>{const n=waiting.reduce((a,b)=>a+b.length,0),all=new Int16Array(n);let i=0;for(const w of waiting){all.set(w,i);i+=w.length}waiting=[];return all}
+  try{
+    await send('first',new Int16Array(0))
+    while(on){
+      await new Promise(r=>setTimeout(r,400))
+      if(!waiting.length||total<RATE/2)continue
+      const r=await send('live',take())
+      show(r);say('Listening, '+clock(total/RATE))
+    }
+    show(await send('last',take()))
+    say(words.length?clock(total/RATE)+' written.':'No speech was heard.')
+    $('copy').hidden=$('srt').hidden=!words.length
+  }catch{say('The program stopped answering. Start it again and reload this page.')}
+  for(const t of stream.getTracks())t.stop()
+  box.close();$('mic').textContent='Speak';stop=null;busy=false
+}
+let stop=null
+$('mic').onclick=()=>stop?stop():speak()
+
+function subtitles(){
+  const at=s=>{const m=Math.round(s*1000),p=(v,n)=>String(v).padStart(n,'0');return p(Math.floor(m/36e5),2)+':'+p(Math.floor(m/6e4)%60,2)+':'+p(Math.floor(m/1e3)%60,2)+','+p(m%1e3,3)}
+  const cues=[];let c=null
+  for(const [t,a,b] of words){
+    if(c&&([...c.t].length+1+[...t].length>42||b-c.a>5||a-c.b>.6||over.test(c.t)))c=null
+    if(c){c.t+=glue(c.t)+t;c.b=b}else cues.push(c={t,a,b})
+  }
+  return cues.map((c,i)=>(i+1)+'\n'+at(c.a)+' --> '+at(c.b)+'\n'+c.t+'\n').join('\n')
+}
+
+strip.onclick=()=>$('file').click()
+$('file').onchange=e=>{run(e.target.files[0]);e.target.value=''}
+addEventListener('dragover',e=>{e.preventDefault();strip.classList.add('over')})
+addEventListener('dragleave',()=>strip.classList.remove('over'))
+addEventListener('drop',e=>{e.preventDefault();strip.classList.remove('over');run(e.dataTransfer.files[0])})
+$('copy').onclick=async()=>{await navigator.clipboard.writeText([...$('text').children].map(p=>p.lastChild.textContent).join('\n\n'));say('Copied')}
+$('srt').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([subtitles()],{type:'text/plain'}));a.download=name+'.srt';a.click();say('Saved '+a.download)}
+</script>

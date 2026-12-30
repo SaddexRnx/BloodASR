@@ -1,0 +1,125 @@
+namespace asr
+
+/// The first layers: three small convolutions over the picture of bands and time, then one wide one.
+/// They halve the frames to 50 a second and give each one `outs` numbers.
+pub struct Front {
+    one: Plain
+    two: Plain
+    three: Dense
+    /// 7 x 7 taps of 128 channels.
+    taps: Vec<f32>
+    taps_bias: Vec<f32>
+    grow: Dense
+    shrink: Dense
+    pub out: Dense
+    out_bias: Vec<f32>
+    out_scale: f32
+}
+
+const ACROSS: u64 = 19
+const CHANNELS: u64 = 128
+/// Output frames worked out at a time.
+pub const STRETCH: u64 = 32
+
+pub fn Front.open(m: ModelFile) -> Front needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let e = "encoder_embed"
+    let one = m.grid("$e.conv.0.weight", 8, 9)?
+    let two = m.grid("$e.conv.4.weight", 32, 72)?
+    let taps = m.grid("$e.convnext.depthwise_conv.weight", CHANNELS, 49)?
+    let grow = m.dense("$e.convnext.pointwise_conv1", CHANNELS)?
+    let out = m.dense("$e.out", ACROSS * CHANNELS)?
+    Front {
+        one: Plain.new(one, 9, m.floats("$e.conv.0.bias", 8)?)
+        two: Plain.new(two, 72, m.floats("$e.conv.4.bias", 32)?)
+        three: m.dense("$e.conv.7", 288)?
+        taps: turned(taps, CHANNELS, 49)
+        taps_bias: m.floats("$e.convnext.depthwise_conv.bias", CHANNELS)?
+        shrink: m.dense("$e.convnext.pointwise_conv2", grow.outs)?
+        grow
+        out_bias: m.floats("$e.out_norm.bias", out.outs)?
+        out_scale: m.floats("$e.out_norm.log_scale", 1)?[0].exp()
+        out
+    }
+}
+
+/// Output frames for `n` feature frames.
+pub fn frames_after(n: u64) -> u64 { if n < 9 { 0 } else { (n - 7) / 2 + 1 } }
+
+/// The 3 x 3 squares of a picture (time x across x deep), each as one row: every `down` frames and `over` places.
+fn squares(x: [f32], across: u64, deep: u64, down: u64, over: u64, edge: u64) -> Vec<f32> {
+    let frames = (x.len() / (across * deep) - 3) / down + 1
+    let places = (across + 2 * edge - 3) / over + 1
+    let y = Vec.filled(frames * places * 9 * deep, 0.0f32)
+    let to: u64 = 0
+    for t in 0..frames {
+        for p in 0..places {
+            for a in 0..3 {
+                for b in 0..3 {
+                    let q = p * over + b
+                    if q >= edge && q < across + edge {
+                        let from = ((t * down + a) * across + q - edge) * deep
+                        for i in 0..deep { y[to + i] = x[from + i] }
+                    }
+                    to += deep
+                }
+            }
+        }
+    }
+    y
+}
+
+/// Output frames from `from` on, as many as `out` holds, of `n` in all.
+pub fn Front.stretch(f: Front, ear: Ear, sound: [f32], n: u64, from: u64, mut out: [f32]) {
+    let count = out.len() / f.out.outs
+    // The wide convolution looks 3 frames back and ahead; past either end it sees zeros.
+    let first = if from < 3 { 0 } else { from - 3 }
+    let last = std.num.min(from + count + 3, n)
+    let bands = Vec.filled((2 * (last - first) + 5) * BANDS, 0.0f32)
+    for i in 0..bands.len() / BANDS { ear.frame(sound, 2 * first + i, mut bands[i * BANDS..(i + 1) * BANDS]) }
+    let a = squares(bands, BANDS, 1, 1, 1, 1)
+    let x1 = Vec.filled(a.len() / 9 * 8, 0.0f32)
+    f.one.apply(a, mut x1)
+    swoosh_right(mut x1)
+    let b = squares(x1, BANDS, 8, 2, 2, 0)
+    let x2 = Vec.filled(b.len() / 72 * 32, 0.0f32)
+    f.two.apply(b, mut x2)
+    swoosh_right(mut x2)
+    let c = squares(x2, 39, 32, 1, 2, 0)
+    let row = ACROSS * CHANNELS
+    let x3 = Vec.filled(c.len() / 288 * CHANNELS, 0.0f32)
+    f.three.apply(c, mut x3)
+    swoosh_right(mut x3)
+    let near = Vec.filled((count + 6) * row, 0.0f32)
+    let at = (3 + first - from) * row
+    for i in 0..x3.len() { near[at + i] = x3[i] }
+    let y = Vec.filled(count * row, 0.0f32)
+    for t in 0..count { for p in 0..ACROSS { f.tap(near[t * row..(t + 7) * row], p, mut y[t * row + p * CHANNELS..t * row + (p + 1) * CHANNELS]) } }
+    let hidden = Vec.filled(count * ACROSS * f.grow.outs, 0.0f32)
+    f.grow.apply(y, mut hidden)
+    swoosh_left(mut hidden)
+    f.shrink.apply(hidden, mut y)
+    add(mut y, near[3 * row..(3 + count) * row])
+    f.out.apply_fine(y, mut out)
+    level(mut out, f.out_bias, f.out_scale)
+}
+
+/// The 7 x 7 convolution at place `p` of the middle one of 7 frames.
+fn Front.tap(f: Front, near: [f32], p: u64, mut out: [f32]) {
+    let row = ACROSS * CHANNELS
+    let low = if p < 3 { 3 - p } else { 0 }
+    let high = std.num.min(7, ACROSS + 3 - p)
+    let i: u64 = 0
+    while i < CHANNELS {
+        let s = [wide(0.0); 4]
+        for k in 0..4 { s[k] = at8(f.taps_bias, i + 8 * k) }
+        for t in 0..7 {
+            for q in low..high {
+                let x = t * row + (p + q - 3) * CHANNELS + i
+                let w = (t * 7 + q) * CHANNELS + i
+                for k in 0..4 { s[k] = fma8(at8(f.taps, w + 8 * k), at8(near, x + 8 * k), s[k]) }
+            }
+        }
+        for k in 0..4 { put8(s[k], mut out, i + 8 * k) }
+        i += 32
+    }
+}

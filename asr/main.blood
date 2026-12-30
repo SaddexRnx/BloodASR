@@ -1,0 +1,116 @@
+namespace asr
+
+const USAGE: str = """
+BloodASR 0.1.0: speech to text on this computer.
+
+  bloodasr                  opens a page: speak, or drop a recording or a video on it
+  bloodasr sound.wav        prints what is said (16 kHz, one channel, 16 bits)
+  bloodasr --srt sound.wav  prints it as subtitles
+  bloodasr --model FILE ..  with another language
+"""
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.sys.ProcSys, Loader, Heap } {
+        give_memory_back()
+        run(std.os.args()) catch {
+            BadModel { why } => { std.sys.Stdio.eprintln("This model cannot be used: $why."); 1 }
+            WrongSound { why } => { std.sys.Stdio.eprintln("This file cannot be read: $why.\nThe page (start the program without a file) reads MP3, MP4 and most others."); 1 }
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 1 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("The list is not text."); 1 }
+        }
+    }
+}
+
+fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.tasks.Tasks } fails { BadModel, WrongSound, std.sys.IoError, std.Malformed } {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "--version") {
+        std.sys.Stdio.write_out(if args[0] == "--version" { "0.1.0\n" } else { USAGE })?
+        return 0
+    }
+    if args.len() == 3 && args[0] == "squeeze" {
+        squeeze_model(args[1], args[2])?
+        return 0
+    }
+    if args.len() == 3 && args[0] == "ready" {
+        let _ = make_ready(ModelFile.open(Place.file(args[1])?)?, args[2])?
+        return 0
+    }
+    if args.len() == 3 && args[0] == "list" { return write_list(args[1], args[2])? }
+    let own = own_model()
+    let rest = args.view_of()
+    if args.len() >= 2 && args[0] == "--model" {
+        own = .Some(Place.file(args[1])?)
+        rest = args[2..args.len()]
+    }
+    let srt = rest.len() > 0 && rest[0] == "--srt"
+    if srt { rest = rest[1..rest.len()] }
+    let .Some(place) = own else {
+        std.sys.Stdio.eprintln("This build has no model inside. Name one with --model FILE.")
+        return 2
+    }
+    if rest.len() > 1 || (srt && rest.len() == 0) || (rest.len() == 1 && rest[0].starts_with("-")) {
+        std.sys.Stdio.eprintln(USAGE)
+        return 2
+    }
+    let v = Voice.open(ready_place(place)?)?
+    if rest.len() == 0 {
+        let (listener, port) = listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        std.sys.Stdio.eprintln("Open http://127.0.0.1:$port in your browser. Ctrl-C stops the program.")
+        serve(v, v.language, listener, port)
+        return 0
+    }
+    let words = write_wave(v, rest[0])?
+    std.sys.Stdio.write_out(if srt { subtitles(words) } else { "${as_text(words)}\n" })?
+    0
+}
+
+/// A free port, the same one each time if possible.
+fn listen() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let options = std.sys.ListenOptions {}
+    let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(7710), options) catch { _ => std.sys.Net.listen(std.sys.SocketAddr.localhost(0), options)? }
+    let port = std.sys.Net.local_port(fd) ?? 7710
+    (fd, port)
+}
+
+/// Bytes of sound read at a time: 160 s.
+const READ: u64 = 5120000
+
+fn write_wave(v: Voice, path: str) -> Vec<Word> needs { std.sys.Fs, std.tasks.Tasks } fails { WrongSound, BadModel, std.sys.IoError } {
+    let (at, end) = samples_in(read_some(path, 0, 65536)?, std.sys.Fs.stat(path)?.len)?
+    let take = Take.new()
+    let words: Vec<Word> = []
+    while at < end {
+        let b = read_some(path, at, std.num.min(READ, end - at))?
+        if b.len() == 0 { break }
+        at += b.len()
+        take.add(b)
+        for w in move v.write_down(mut take, at >= end)? { words.push(w) }
+    }
+    words
+}
+
+/// For tests: every file of a list (raw samples), one line each, and how fast it went.
+fn write_list(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {
+    let t0 = std.perf.now_ns()
+    let v = Voice.open(ready_place(Place.file(model)?)?)?
+    let t1 = std.perf.now_ns()
+    let (samples, busy) = (0u64, 0u64)
+    for path in std.sys.Fs.read_text(list)?.lines() {
+        let size = std.sys.Fs.stat(path)?.len
+        let take = Take.new()
+        let words: Vec<Word> = []
+        let at: u64 = 0
+        samples += size / 2
+        while at < size {
+            let b = read_some(path, at, std.num.min(READ, size - at))?
+            at += b.len()
+            let t2 = std.perf.now_ns()
+            take.add(b)
+            for w in move v.write_down(mut take, at >= size)? { words.push(w) }
+            busy += std.perf.now_ns() - t2
+        }
+        std.sys.Stdio.write_out("$path\t${as_text(words)}\n")?
+    }
+    std.sys.Stdio.eprintln("open ${(t1 - t0) / 1000000} ms, ${samples / 16000} s of sound in ${busy / 1000000} ms: ${samples.to_f64() * 62500.0 / busy.to_f64()} times as fast as speech")
+    0
+}

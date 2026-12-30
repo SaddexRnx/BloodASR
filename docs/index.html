@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BloodASR: speech to text in 11 MB of memory</title>
+<meta name="description" content="Speech to text that runs on your own computer, in 23 languages. One file, no internet, no graphics card. Written in Blood.">
+<meta property="og:title" content="BloodASR: speech to text in 11 MB of memory">
+<meta property="og:description" content="Runs on your own computer, in 23 languages. One file, no internet, no graphics card. Written in Blood.">
+<meta property="og:image" content="https://bloodasr.sdxrnx.xyz/social.png">
+<meta property="og:url" content="https://bloodasr.sdxrnx.xyz/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://bloodasr.sdxrnx.xyz/">
+<link rel="icon" href="logo/mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<header><div class="wide"><a href="/"><img src="logo/logo.svg" alt="BloodASR" height="38"></a><nav><a href="#memory">Memory</a><a href="#accuracy">Accuracy</a><a href="https://github.com/SaddexRnx/BloodASR">GitHub</a></nav></div></header>
+<main>
+<div class="hero"><div class="wide">
+<h1>Speech to text in 11 MB of memory</h1>
+<p class="lead">Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages, without internet or a graphics card.</p>
+<div class="get"><select id="language" aria-label="Language"><option value="ar">Arabic</option><option value="az">Azerbaijani</option><option value="zh">Chinese</option><option value="cs">Czech</option><option value="en" selected>English</option><option value="fr">French</option><option value="de">German</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="km">Khmer</option><option value="ms">Malay</option><option value="mr">Marathi</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="sk">Slovak</option><option value="es">Spanish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option></select><a class="button" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a></div>
+<p class="note">One file of about 32 MB, language included. Needs 64-bit Linux and a processor with AVX2.</p>
+<div class="screen"><video src="demo.mp4" poster="demo.jpg" width="1280" height="800" autoplay muted loop playsinline controls aria-label="BloodASR writes while somebody speaks, then writes down a five-minute recording in five seconds"></video></div>
+</div></div>
+
+<section id="memory"><div class="wide">
+<h2>The model stays on the disk</h2>
+<p>Other programs load the whole model and keep it. BloodASR reads the part it needs, uses it and lets it go. It is faster than the original, with a tenth of the memory.</p>
+<div class="bars">
+<div class="bar"><span>blood-stt</span><div><i class="w1"></i>115 MB</div></div>
+<div class="bar"><span>TinyASR, the original</span><div><i class="w2"></i>103 MB</div></div>
+<div class="bar us"><span>BloodASR</span><div><i class="w3"></i>11 MB</div></div>
+</div>
+<p class="note">Most memory used for 12 seconds of Arabic, on the same computer.</p>
+<div class="scroll"><table>
+<thead><tr><th>From start to text</th><th>TinyASR (Rust)</th><th>blood-stt</th><th>BloodASR</th></tr></thead>
+<tr><td>12 seconds of Arabic</td><td>0.77 s</td><td>0.29 s</td><td class="us">0.27 s</td></tr>
+<tr><td>5 minutes of Arabic</td><td>13.4 s</td><td>4.4 s</td><td class="us">4.5 s</td></tr>
+<tr><td>5 minutes of English</td><td>9.0 s</td><td>5.1 s</td><td class="us">4.5 s</td></tr>
+<tr><td>Memory, 5 minutes of Arabic</td><td>159 MB</td><td>215 MB</td><td class="us">31 MB</td></tr>
+</table></div>
+<p class="note">2 cores with AVX-512 VNNI. Processors without it take about twice as long.</p>
+</div></section>
+
+<section class="ice"><div class="wide">
+<h2>Everything stays with you</h2>
+<div class="two">
+<div><h3>Live</h3><p>Words appear while you speak. Grey ones may still change; they turn dark once the sentence is over.</p></div>
+<div><h3>Recordings and videos</h3><p>Drop in any file your browser can play. Copy the text or save it as subtitles.</p></div>
+<div><h3>Private</h3><p>The page talks only to the program on the same computer. Your sound is never sent anywhere.</p></div>
+<div><h3>Nothing to install</h3><p>No Python, no account, no other files. Download it, make it executable and start it.</p></div>
+</div>
+<pre><code>chmod +x bloodasr-<span id="code">en</span>-linux-x64
+./bloodasr-<span id="code2">en</span>-linux-x64</code></pre>
+</div></section>
+
+<section id="accuracy"><div class="wide">
+<h2>As accurate as the original</h2>
+<p>BloodASR runs the speech models that Telegram trained and gave away as TinyASR, on an engine written from the ground up. Words wrong in 100, on the same public recordings:</p>
+<div class="scroll"><table>
+<thead><tr><th>Language</th><th>Recordings</th><th>TinyASR (Rust)</th><th>BloodASR</th></tr></thead>
+<tr><td>Arabic</td><td>428</td><td>5.8</td><td class="us">5.8</td></tr>
+<tr><td>English</td><td>647</td><td>8.1</td><td class="us">7.9</td></tr>
+<tr><td>Hindi</td><td>418</td><td>12.2</td><td class="us">12.2</td></tr>
+<tr><td>Turkish</td><td>743</td><td>6.9</td><td class="us">6.7</td></tr>
+</table></div>
+<p class="note">Lower is better. <a href="https://github.com/SaddexRnx/BloodASR#languages">All 23 languages</a> are on GitHub. It makes mistakes, mostly with names and in noise, so read the text before you rely on it.</p>
+</div></section>
+</main>
+<footer><div class="wide"><span>By <a href="https://sdxrnx.xyz">SaddexRnx</a>. Not made or endorsed by Telegram.</span><span>Models by <a href="https://github.com/TelegramMessenger">Telegram</a>, after <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. Written in <a href="https://github.com/anomalyco/blood">Blood</a>.</span></div></footer>
+<script src="app.js"></script>
+</html>

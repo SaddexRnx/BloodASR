@@ -1,0 +1,141 @@
+namespace asr
+
+/// Frames of 40 ms, the unit of every time in the text.
+pub const FRAME: u64 = 640
+/// Samples of silence after each piece: 0.8 s.
+pub const QUIET: u64 = 12800
+/// Longest stretch of sound the encoder gets at once: 20 s.
+const LONGEST: u64 = 500
+/// A cut with no pause to hide in is made twice, this far apart on each side.
+const OVERLAP: u64 = 25
+
+/// A stretch of the recording to work on by itself, in frames. Words that start before `keep_from`
+/// or from `keep_to` on belong to its neighbours.
+@derive(Copy)
+pub struct Piece { pub from: u64, pub to: u64, pub keep_from: u64, pub keep_to: u64 }
+
+/// For each frame, whether somebody is talking. Speech begins above `on` and ends at `off` or below.
+pub fn Listener.speech(l: Listener, sound: [i16], on: f32, off: f32) -> Vec<bool> needs { std.tasks.Tasks } {
+    let flags: Vec<bool> = Vec.with_capacity(sound.len() / FRAME + 1)
+    let likely = l.hear(sound)
+    let (talking, done) = (false, 0u64)
+    for f in 0..(sound.len() + FRAME - 1) / FRAME {
+        while done < likely.len() && (done + 1) * SIP <= (f + 1) * FRAME {
+            talking = likely[done] > on || (talking && likely[done] > off)
+            done += 1
+        }
+        flags.push(talking)
+    }
+    flags
+}
+
+/// The first frame from `at` on where `talking` is as asked, or the end.
+fn next_where(speech: [bool], at: u64, talking: bool) -> u64 {
+    let i = at
+    while i < speech.len() && speech[i] != talking { i += 1 }
+    i
+}
+
+/// Cuts a recording into pieces of at most LONGEST frames of sound, in pauses where there are any.
+/// Words that start before `keep` were written already.
+pub fn cut(speech: [bool], keep: u64) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let from: u64 = 0
+    let keep = keep
+    while from < speech.len() {
+        let first = next_where(speech, from, true)
+        if first == speech.len() { break }
+        // 1 s of the silence before is enough
+        from = std.num.max(from, if first > 25 { first - 25 } else { 0 })
+        let most = std.num.min(from + LONGEST, speech.len())
+        // the longest pause of the second half, or an end: 3 s of silence, or the last frame
+        let (i, best, best_at, over) = (first, 0u64, 0u64, false)
+        while i < most {
+            let quiet = next_where(speech, i, false)
+            let loud = next_where(speech, quiet, true)
+            if quiet >= most { break }
+            if loud - quiet >= 75 || loud == speech.len() {
+                best_at = std.num.min(quiet + 20, speech.len())
+                over = true
+                break
+            }
+            if quiet > from + LONGEST / 2 && loud - quiet >= best {
+                best = loud - quiet
+                best_at = (quiet + loud) / 2
+            }
+            i = loud
+        }
+        if !over && most == speech.len() {
+            best_at = most
+            over = true
+        }
+        if over || best >= 5 {
+            out.push(Piece { from, to: best_at, keep_from: keep, keep_to: best_at })
+            from = best_at
+            keep = best_at
+        } else {
+            // nobody stops talking: both sides hear the cut
+            let at = most - OVERLAP
+            out.push(Piece { from, to: most, keep_from: keep, keep_to: at })
+            keep = at
+            from = at - OVERLAP
+        }
+    }
+    out
+}
+
+/// The frames of a piece that are worth hearing: long pauses are cut to 1.6 s.
+pub fn Piece.frames(p: Piece, speech: [bool]) -> Vec<u64> {
+    let kept: Vec<u64> = []
+    let i = p.from
+    while i < p.to {
+        if speech[i] {
+            kept.push(i)
+            i += 1
+        } else {
+            let loud = std.num.min(next_where(speech, i, true), p.to)
+            for f in i..loud { if loud - i <= 40 || f - i < 20 || loud - f <= 20 { kept.push(f) } }
+            i = loud
+        }
+    }
+    kept
+}
+
+/// The sound of these frames after `silence` empty ones, and silence at the end: the last word is written
+/// only after some.
+pub fn sound_of(sound: [i16], silence: u64, frames: [u64]) -> Vec<f32> {
+    let x: Vec<f32> = Vec.with_capacity((silence + frames.len()) * FRAME + QUIET)
+    for _ in 0..silence * FRAME { x.push(0.0) }
+    for f in frames { for s in f * FRAME..(f + 1) * FRAME { x.push(if s < sound.len() { sound[s].to_f32() / 32768.0 } else { 0.0 }) } }
+    for _ in 0..QUIET { x.push(0.0) }
+    x
+}
+
+fn talk(spans: [(u64, bool)]) -> Vec<bool> {
+    let v: Vec<bool> = []
+    for (n, on) in spans { for _ in 0..n { v.push(on) } }
+    v
+}
+
+test "short speech is one piece" {
+    let p = cut(talk([(50, false), (200, true), (30, false)]), 0)
+    assert p.len() == 1 && p[0].from == 25 && p[0].to == 270
+    assert cut(talk([(100, false)]), 0).len() == 0
+}
+
+test "long speech is cut in its pauses" {
+    let p = cut(talk([(300, true), (10, false), (300, true), (100, false), (50, true)]), 0)
+    assert p.len() == 3
+    assert p[0].to == 305 && p[1].from == 305
+    assert p[2].from == 685
+}
+
+test "speech without a pause overlaps, and every frame is kept once" {
+    let p = cut(talk([(1700, true)]), 0)
+    let at: u64 = 0
+    for q in p {
+        assert q.keep_from == at && q.to - q.from <= LONGEST && q.from <= q.keep_from && q.keep_to <= q.to
+        at = q.keep_to
+    }
+    assert at == 1700
+}

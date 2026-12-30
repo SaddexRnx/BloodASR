@@ -1,0 +1,33 @@
+name: test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Unit tests
+        run: |
+          sed -i 's/VNNI: bool = .*/VNNI: bool = false/' asr/build_kind.blood
+          blood test
+      - name: Get a model and a recording
+        run: |
+          pip install --break-system-packages -q numpy
+          base=https://raw.githubusercontent.com/dkaraush/tinyasr/main/models
+          curl -fsSL "$base/en-ru-uk.tzf.gz" | gunzip > pack.tzf
+          curl -fsSL "$base/silero_vad.onnx.gz" | gunzip > silero_vad.onnx
+          python3 tools/convert.py pack.tzf silero_vad.onnx en en.asr
+      - name: Write down a recording
+        run: |
+          blood build asr.main -o bloodasr --opt 3
+          ./bloodasr squeeze en.asr en.small
+          ./bloodasr --model en.small bench/atoms.wav | tee text.txt
+          grep -q "Everything in the universe is made of matter" text.txt

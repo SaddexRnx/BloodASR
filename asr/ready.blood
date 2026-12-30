@@ -1,0 +1,133 @@
+namespace asr
+
+// What people download is squeezed. The first start unsqueezes it once into a file laid out exactly as
+// the program uses it. From then on a part is in memory only while it works, a few milliseconds at a time.
+
+/// Parts unsqueezed side by side.
+const AT_ONCE: u64 = 8
+
+/// A part of the new file.
+struct Laid { kind: u8, rows: u64, cols: u64, body: Vec<u8> }
+
+fn halves(x: [f32]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for v in x { b.push_u16_le(v.to_f16().to_bits()) }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// One part as the program wants it.
+fn ModelFile.lay(m: ModelFile, name: str) -> Laid needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let p = m.part(name)?
+    if p.kind is .Text { return Laid { kind: 3, rows: p.rows, cols: p.cols, body: m.read(name)?.1 } }
+    if p.kind is .Floats { return Laid { kind: 0, rows: p.rows, cols: p.cols, body: m.read(name)?.1 } }
+    if p.kind is .Halves { return Laid { kind: 4, rows: p.rows, cols: p.cols, body: m.read(name)?.1 } }
+    if p.kind is .Ready { return Laid { kind: 7, rows: p.rows, cols: p.cols, body: m.read(name)?.1 } }
+    if name == "decoder.embedding.weight" {
+        let c = m.codes(name)?
+        let body = [code ^ 128 for code in c.codes]
+        for b in halves(c.scale) { body.push(b) }
+        return Laid { kind: 2, rows: p.rows, cols: p.cols, body }
+    }
+    // Filters over time and the first small convolutions are used as real numbers.
+    if name.contains("depthwise_conv") || name.contains("embed.conv.0.") || name.contains("embed.conv.4.") || name == "decoder.conv.weight" {
+        return Laid { kind: 4, rows: p.rows, cols: p.cols, body: halves(m.grid(name, p.rows, p.cols)?) }
+    }
+    let bias = if name.ends_with(".weight") && m.has("${name[0..name.len() - 7]}.bias") { m.floats("${name[0..name.len() - 7]}.bias", p.rows)? } else { [] }
+    Laid { kind: 7, rows: p.rows, cols: p.cols, body: m.matrix(name, p.cols, bias)?.to_bytes() }
+}
+
+/// Writes the model `m` to `path`, ready for use. Returns how many bytes that took.
+pub fn make_ready(m: ModelFile, path: str) -> u64 needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let names = [k.clone() for k in m.parts.keys_view() if k != "odds" && k != "scales"]
+    let head = std.bytes.Bytes.new()
+    head.push_str("ASR0")
+    head.push_u32_le(names.len().to_u32())
+    let at: u64 = 8
+    for n in names { at += n.len() + 26 }
+    let fd = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let from: u64 = 0
+    while from < names.len() {
+        let some = names[from..std.num.min(from + AT_ONCE, names.len())].to_vec()
+        let made = std.tasks.par_map_dynamic<str, Result<Laid, BadModel>>(some, 1) { n => lay_one(m, n) }
+        let i = from
+        for r in move made {
+            let p = r?
+            head.push_byte(names[i].len().to_u8())
+            head.push_str(names[i])
+            head.push_byte(p.kind)
+            head.push_u32_le(p.rows.to_u32())
+            head.push_u32_le(p.cols.to_u32())
+            head.push_u64_le(at)
+            head.push_u64_le(p.body.len())
+            write_whole(fd, at, p.body)?
+            at += p.body.len()
+            i += 1
+        }
+        from = i
+    }
+    // The head comes last: without it the file is not a model, so a half-written one is never used.
+    write_whole(fd, 0, head.view_of())?
+    at
+}
+
+fn lay_one(m: ModelFile, name: str) -> Result<Laid, BadModel> needs { std.sys.Fs } {
+    let p = m.lay(name) catch {
+        BadModel { why } => { return .Err(BadModel { why }) }
+        std.sys.IoError { .. } => { return .Err(BadModel { why: "it cannot be read" }) }
+    }
+    .Ok(p)
+}
+
+fn write_whole(fd: std.os.Fd, at: u64, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let done: u64 = 0
+    while done < bytes.len() { done += std.sys.Fs.write_at(fd, at + done, bytes[done..bytes.len()])? }
+}
+
+/// The ready file of the squeezed model at `place`; made now if this is the first start. Without a folder to
+/// keep it in, it is made in memory.
+pub fn ready_place(place: Place) -> Place needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, Loader } fails { BadModel, std.sys.IoError } {
+    let m = ModelFile.open(place)?
+    if !m.has("odds") { return place.clone() }
+    if kept_place(m, place) is .Some(p) { return p }
+    let fd = if std.os.target() is .Linux { Loader.memory_file(c"model", 1) } else { -1 }
+    if fd < 0 { return place.clone() }
+    let path = "/proc/self/fd/$fd"
+    Place { size: make_ready(m, path)?, path, at: 0 }
+}
+
+fn kept_place(m: ModelFile, place: Place) -> Option<Place> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } {
+    let base = std.sys.Env.var("XDG_CACHE_HOME") ?? "${std.sys.Env.var("HOME")?}/.cache"
+    let folder = "$base/$FOLDER"
+    let path = "$folder/${m.setting("language")}-${place.size}-${mark_of(place)?}.model"
+    if usable(path) { return .Some((try Place.file(path)).ok()?) }
+    std.sys.Stdio.eprintln("Getting the model ready. This happens once.")
+    let _ = (try std.sys.Fs.make_dir_all(folder)).ok()?
+    // Written under a name of its own first, so two programs that start together do not mix.
+    let made = "$path.${std.perf.now_ns()}"
+    let written: Option<u64> = try make_ready(m, made)
+    let done = written.is_some() && (try std.sys.Fs.rename(made, path)).is_ok()
+    if !done {
+        let _ = try std.sys.Fs.remove(made)
+        return .None
+    }
+    (try Place.file(path)).ok()
+}
+
+/// The folder for ready models, among the user's cached files.
+const FOLDER: str = "bloodasr"
+
+fn usable(path: str) -> bool needs { std.sys.Fs } {
+    let .Some(place) = (try Place.file(path)).ok() else { return false }
+    let model: Option<ModelFile> = try ModelFile.open(place)
+    model.is_some()
+}
+
+/// A number that differs between models: made from the first part of the file, where the odds are.
+@overflow(wrap)
+fn mark_of(place: Place) -> Option<u64> needs { std.sys.Fs } {
+    let bytes = (try read_some(place.path, place.at, std.num.min(place.size, 65536))).ok()?
+    let h: u64 = 14695981039346656037
+    for b in bytes { h = (h ^ b.to_u64()) * 1099511628211 }
+    .Some(h)
+}

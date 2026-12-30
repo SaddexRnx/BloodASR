@@ -1,0 +1,512 @@
+namespace asr
+
+/// A matrix of small whole numbers, multiplied by rows of real ones.
+///
+/// Outputs go 16 to a panel. A panel is a list of 64-byte blocks: four columns for each of the 16
+/// outputs, one byte a weight; with 4-bit weights a block has eight columns, the first four in the
+/// low halves of its bytes. Weights are stored as whole numbers from 0 (8 or 128 above their value).
+///
+/// The input becomes signed bytes, four to a word. Word i of a run of 32 columns holds columns
+/// i, i + 8, i + 16 and i + 24, which is the cheap way to pack them; `place` puts weights in the same order.
+pub struct Dense {
+    pub outs: u64
+    pub cols: u64
+    /// Words of a packed input row, and of a group of columns that shares a scale.
+    words: u64
+    group: u64
+    four: bool
+    /// The weights start at `first`: a matrix from a ready file keeps the bytes as they were read.
+    weights: Vec<u8>
+    first: u64
+    /// 16 to a group, group after group, panel after panel.
+    scale: Vec<f16>
+    pub bias: Vec<f32>
+}
+
+/// Input rows multiplied together, and rows packed at a time.
+const TOGETHER: u64 = 8
+const BLOCK: u64 = 64
+/// Rows one core takes at a time.
+pub const SHARE: u64 = 32
+
+/// Column `c` of an input row: its word, and its byte there.
+fn place(c: u64) -> (u64, u64) { (c / 32 * 8 + c % 8, c % 32 / 8) }
+
+/// `codes` has `outs` rows of whole numbers, 8 (4-bit) or 128 above their value. The bias may be empty.
+pub fn Dense.new(outs: u64, cols: u64, four: bool, codes: [u8], scale: [f32], bias: [f32]) -> Dense {
+    let stored = codes.len() / outs
+    let groups = scale.len() / outs
+    // 4-bit rows are stored in whole groups of 64; the others in one group of any length.
+    let words = if four { stored / 4 } else { (stored + 31) / 32 * 8 }
+    let panels = (outs + 15) / 16
+    let each = words * (if four { 32 } else { 64 })
+    let zero = if four { 0x88u8 } else { 0x80u8 }
+    let weights = Vec.filled(panels * each, zero)
+    let scales = Vec.filled(panels * groups * 16, 0.0f32.to_f16())
+    for o in 0..outs {
+        let row = codes[o * stored..(o + 1) * stored]
+        for c in 0..stored {
+            let (word, byte) = place(c)
+            if four {
+                let at = o / 16 * each + word / 2 * 64 + o % 16 * 4 + byte
+                let half = row[c]
+                weights[at] = if word % 2 == 0 { (weights[at] & 0xf0) | half } else { (weights[at] & 0x0f) | (half << 4) }
+            } else {
+                weights[o / 16 * each + word * 64 + o % 16 * 4 + byte] = row[c]
+            }
+        }
+        for g in 0..groups { scales[(o / 16 * groups + g) * 16 + o % 16] = scale[o * groups + g].to_f16() }
+    }
+    let offsets = Vec.filled(panels * 16, 0.0f32)
+    for i in 0..bias.len() { offsets[i] = bias[i] }
+    Dense { outs, cols, words, group: words / groups, four, weights, first: 0, scale: scales, bias: offsets }
+}
+
+/// Input rows as signed bytes, the size of one step of each group, and where its sums start.
+struct Packed {
+    bytes: Vec<i32>
+    /// For processors without AVX-512 VNNI the same bytes again, as two pairs of 16-bit numbers a word:
+    /// the first and third, the second and fourth.
+    pairs: Vec<i32>
+    step: Vec<f32>
+    start: Vec<i32>
+}
+
+fn Packed.new(d: Dense, rows: u64) -> Packed {
+    let groups = d.words / d.group
+    Packed {
+        bytes: Vec.filled(rows * d.words, 0i32)
+        pairs: if VNNI { [] } else { Vec.filled(2 * rows * d.words, 0i32) }
+        step: Vec.filled(rows * groups, 0.0f32)
+        start: Vec.filled(rows * groups, 0i32)
+    }
+}
+
+@inline(always)
+fn largest(x: [f32]) -> f32 {
+    let top = wide(0.0)
+    let i: u64 = 0
+    while i < x.len() {
+        let v = at8(x, i)
+        top = std.simd.f32x8.max(top, std.simd.f32x8.max(v, -v))
+        i += 8
+    }
+    std.simd.f32x8.reduce_max(top)
+}
+
+/// Four times eight whole numbers from 1 to 255 (128 is zero) as signed bytes.
+@inline(always) @overflow(wrap)
+fn join(a: simd<i32, 8>, b: simd<i32, 8>, c: simd<i32, 8>, d: simd<i32, 8>) -> simd<i32, 8> {
+    (a | (b << 8) | (c << 16) | (d << 24)) ^ std.simd.i32x8.splat(0 - 0x7f7f7f80)
+}
+
+/// One group of an input row.
+@inline(always) @overflow(wrap)
+fn pack_group(x: [f32], above: i32, mut bytes: [i32]) -> (f32, i32) {
+    let most = largest(x)
+    let k = wide(if most > 0.0 { 127.0 / most } else { 0.0 })
+    let half = wide(128.5)
+    let sum = std.simd.i32x8.splat(0)
+    let i: u64 = 0
+    while i < bytes.len() {
+        let a = std.simd.f32x8.to_i32(fma8(at8(x, 4 * i), k, half))
+        let b = std.simd.f32x8.to_i32(fma8(at8(x, 4 * i + 8), k, half))
+        let c = std.simd.f32x8.to_i32(fma8(at8(x, 4 * i + 16), k, half))
+        let d = std.simd.f32x8.to_i32(fma8(at8(x, 4 * i + 24), k, half))
+        sum = sum + a + b + c + d
+        std.simd.i32x8.store_slice(join(a, b, c, d), mut bytes, i)
+        i += 8
+    }
+    // The weights are `above` too high, so every sum starts that much too low.
+    (most / 127.0, (128 * x.len().to_i32() - std.simd.i32x8.reduce_add(sum)) * above)
+}
+
+/// A whole row with 16 bits a number: x = (255 high + low) * step, as two rows of bytes.
+@inline(always) @overflow(wrap)
+fn pack_fine(x: [f32], mut high: [i32], mut low: [i32]) -> (f32, i32, i32) {
+    let most = largest(x)
+    let k = wide(if most > 0.0 { 32512.0 / most } else { 0.0 })
+    let n = high.len()
+    let (sum_high, sum_low) = (std.simd.i32x8.splat(0), std.simd.i32x8.splat(0))
+    let i: u64 = 0
+    while i < n {
+        let (ha, la) = fine(at8(x, 4 * i) * k)
+        let (hb, lb) = fine(at8(x, 4 * i + 8) * k)
+        let (hc, lc) = fine(at8(x, 4 * i + 16) * k)
+        let (hd, ld) = fine(at8(x, 4 * i + 24) * k)
+        sum_high = sum_high + ha + hb + hc + hd
+        sum_low = sum_low + la + lb + lc + ld
+        std.simd.i32x8.store_slice(join(ha, hb, hc, hd), mut high, i)
+        std.simd.i32x8.store_slice(join(la, lb, lc, ld), mut low, i)
+        i += 8
+    }
+    let all = 128 * x.len().to_i32()
+    (most / 32512.0, (all - std.simd.i32x8.reduce_add(sum_high)) * 128, (all - std.simd.i32x8.reduce_add(sum_low)) * 128)
+}
+
+@inline(always) @overflow(wrap)
+fn fine(v: simd<f32, 8>) -> (simd<i32, 8>, simd<i32, 8>) {
+    let all = std.simd.f32x8.to_i32(v + wide(32768.5)) - std.simd.i32x8.splat(32768)
+    let high = std.simd.f32x8.to_i32(fma8(std.simd.i32x8.to_f32(all), wide(0.003921569), wide(128.5)))
+    (high, all - (high - std.simd.i32x8.splat(128)) * std.simd.i32x8.splat(255) + std.simd.i32x8.splat(128))
+}
+
+@inline(always)
+fn spread(x: i32) -> simd<i8, 64> {
+    let b = [0u8; 64]
+    std.simd.i32x16.store(std.simd.i32x16.splat(x), mut b, 0)
+    std.simd.i8x64.load(b, 0)
+}
+
+@inline(always)
+fn dots(sum: simd<i32, 16>, w: simd<u8, 64>, x: i32) -> simd<i32, 16> { std.simd.u8x64.usdot(sum, w, spread(x)) }
+
+/// `rows` packed rows from row `r0` on, times one panel. Row r of the answer starts at r * 16 of `out`.
+/// A row's sum is kept in `ways` parts: with few rows the processor would otherwise wait for each step to end.
+@inline(always) @overflow(wrap)
+fn panel(d: Dense, p: Packed, r0: u64, rows: u64, ways: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    let groups = d.words / d.group
+    let bytes = p.bytes[r0 * d.words..(r0 + rows) * d.words]
+    let step = p.step[r0 * groups..(r0 + rows) * groups]
+    let start = p.start[r0 * groups..(r0 + rows) * groups]
+    let low = std.simd.u8x64.splat(15)
+    let real = [wide(0.0); 16]
+    for g in 0..groups {
+        let s = [std.simd.i32x16.splat(0); 8]
+        for r in 0..rows { s[r] = std.simd.i32x16.splat(start[r * groups + g]) }
+        if d.four {
+            for j in 0..d.group / 2 / ways {
+                for u in 0..ways {
+                    let block = j * ways + u
+                    let both = std.simd.u8x64.load_slice(weights, 64 * (g * d.group / 2 + block))
+                    let first = both & low
+                    let second = (both >> 4) & low
+                    for r in 0..rows {
+                        let at = r * d.words + g * d.group + 2 * block
+                        s[u * rows + r] = dots(dots(s[u * rows + r], first, bytes[at]), second, bytes[at + 1])
+                    }
+                }
+            }
+        } else {
+            for j in 0..d.group / ways {
+                for u in 0..ways {
+                    let w = std.simd.u8x64.load_slice(weights, 64 * (j * ways + u))
+                    for r in 0..rows { s[u * rows + r] = dots(s[u * rows + r], w, bytes[r * d.words + j * ways + u]) }
+                }
+            }
+        }
+        let left = std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(scale, 16 * g))
+        let right = std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(scale, 16 * g + 8))
+        for r in 0..rows {
+            let k = wide(step[r * groups + g])
+            let all = s[r]
+            for u in 1..ways { all = all + s[u * rows + r] }
+            let a = std.simd.i32x16.to_array(all)
+            real[2 * r] = fma8(std.simd.i32x8.to_f32(std.simd.i32x8.load_slice(a, 0)) * k, left, real[2 * r])
+            real[2 * r + 1] = fma8(std.simd.i32x8.to_f32(std.simd.i32x8.load_slice(a, 8)) * k, right, real[2 * r + 1])
+        }
+    }
+    for r in 0..2 * rows { put8(real[r], mut out, 8 * r) }
+}
+
+/// Fills `pairs` from the first `n` words of `bytes`.
+@overflow(wrap)
+fn Packed.pair_up(mut p: Packed, n: u64) {
+    let low = std.simd.i32x8.splat(0xffff)
+    let i: u64 = 0
+    while i < n {
+        let x = std.simd.i32x8.load_slice(p.bytes, i)
+        let first = (((x << 24) >> 24) & low) | (((x << 8) >> 24) << 16)
+        let second = (((x << 16) >> 24) & low) | ((x >> 24) << 16)
+        std.simd.i32x8.store_slice(first, mut p.pairs, 2 * i)
+        std.simd.i32x8.store_slice(second, mut p.pairs, 2 * i + 8)
+        i += 8
+    }
+}
+
+/// Where `pair_up` put the pairs of word i: the first ones, and the second ones 8 further.
+@inline(always)
+fn pair_at(i: u64) -> u64 { i / 8 * 16 + i % 8 }
+
+@inline(always)
+fn spread_pair(x: i32) -> simd<i16, 16> {
+    let b = [0u8; 32]
+    std.simd.i32x8.store(std.simd.i32x8.splat(x), mut b, 0)
+    std.simd.i16x16.load(b, 0)
+}
+
+/// `panel` in 256-bit steps without VNNI. 4-bit weights times bytes stay below 1,905, so 16 products
+/// fit into 16 bits and need no widening until then.
+@inline(always) @overflow(wrap)
+fn panel_plain(d: Dense, p: Packed, r0: u64, rows: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    let groups = d.words / d.group
+    let pairs = p.pairs[2 * r0 * d.words..2 * (r0 + rows) * d.words]
+    let step = p.step[r0 * groups..(r0 + rows) * groups]
+    let start = p.start[r0 * groups..(r0 + rows) * groups]
+    let ones = std.simd.i16x16.splat(1)
+    let nibble = std.simd.i16x16.splat(15)
+    let byte = std.simd.i16x16.splat(255)
+    for side in 0..2 {
+        let real = [wide(0.0); 4]
+        for g in 0..groups {
+            let s = [std.simd.i32x8.splat(0); 4]
+            for r in 0..rows { s[r] = std.simd.i32x8.splat(start[r * groups + g]) }
+            if d.four {
+                for quarter in 0..d.group / 8 {
+                    let short = [std.simd.i16x16.splat(0); 4]
+                    for j in 0..4 {
+                        let block = g * d.group / 2 + 4 * quarter + j
+                        let v = std.simd.i16x16.load(weights, 64 * block + 32 * side)
+                        let (a, b, c, e) = (v & nibble, (v >> 8) & nibble, (v >> 4) & nibble, (v >> 12) & nibble)
+                        let at = pair_at(2 * block)
+                        for r in 0..rows {
+                            let x = 2 * r * d.words + at
+                            short[r] = short[r] + a * spread_pair(pairs[x]) + b * spread_pair(pairs[x + 8])
+                            short[r] = short[r] + c * spread_pair(pairs[x + 1]) + e * spread_pair(pairs[x + 9])
+                        }
+                    }
+                    for r in 0..rows { s[r] = s[r] + std.simd.i16x16.madd(short[r], ones) }
+                }
+            } else {
+                for j in 0..d.group {
+                    let v = std.simd.i16x16.load(weights, 64 * j + 32 * side)
+                    let (a, b) = (v & byte, (v >> 8) & byte)
+                    for r in 0..rows {
+                        let x = 2 * r * d.words + pair_at(j)
+                        s[r] = s[r] + std.simd.i16x16.madd(a, spread_pair(pairs[x])) + std.simd.i16x16.madd(b, spread_pair(pairs[x + 8]))
+                    }
+                }
+            }
+            let k = std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(scale, 16 * g + 8 * side))
+            for r in 0..rows { real[r] = fma8(std.simd.i32x8.to_f32(s[r]) * wide(step[r * groups + g]), k, real[r]) }
+        }
+        for r in 0..rows { put8(real[r], mut out, 16 * r + 8 * side) }
+    }
+}
+
+@inline(never)
+fn plain_four(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) { panel_plain(d, p, r0, 4, weights, scale, mut out) }
+
+@inline(never)
+fn plain_one(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) { panel_plain(d, p, r0, 1, weights, scale, mut out) }
+
+/// As many rows of one panel as go well together, of the `left` ones from `r` on; how many that were.
+fn some_rows(d: Dense, p: Packed, r: u64, left: u64, weights: [u8], scale: [f16], mut out: [f32]) -> u64 {
+    if p.pairs.len() > 0 {
+        if left >= 4 {
+            plain_four(d, p, r, weights, scale, mut out)
+            return 4
+        }
+        plain_one(d, p, r, weights, scale, mut out)
+        return 1
+    }
+    let n: u64 = if left >= 8 { 8 } else { if left >= 4 { 4 } else { if left >= 2 { 2 } else { 1 } } }
+    match n {
+        8 => panel_eight(d, p, r, weights, scale, mut out)
+        4 => panel_four(d, p, r, weights, scale, mut out)
+        2 => panel_two(d, p, r, weights, scale, mut out)
+        _ => panel_one(d, p, r, weights, scale, mut out)
+    }
+    n
+}
+
+@inline(never)
+fn panel_eight(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    panel(d, p, r0, 8, 1, weights, scale, mut out)
+}
+
+@inline(never)
+fn panel_four(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    panel(d, p, r0, 4, 2, weights, scale, mut out)
+}
+
+@inline(never)
+fn panel_two(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    panel(d, p, r0, 2, 4, weights, scale, mut out)
+}
+
+@inline(never)
+fn panel_one(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    panel(d, p, r0, 1, 4, weights, scale, mut out)
+}
+
+/// The packed rows times every panel. `out` has the rows of the answer one after the other;
+/// with `fine`, rows come in pairs that add up to one.
+fn multiply(d: Dense, p: Packed, rows: u64, fine: bool, mut out: [f32]) {
+    let groups = d.words / d.group
+    let panels = (d.outs + 15) / 16
+    let each = (d.weights.len() - d.first) / panels
+    let part = Vec.filled(TOGETHER * 16, 0.0f32)
+    for j in 0..panels {
+        let weights = d.weights[d.first + j * each..d.first + (j + 1) * each]
+        let scale = d.scale[j * groups * 16..(j + 1) * groups * 16]
+        let bias = d.bias[j * 16..j * 16 + 16]
+        let r: u64 = 0
+        while r < rows {
+            let now = some_rows(d, p, r, rows - r, weights, scale, mut part)
+            for i in 0..now { settle(part[i * 16..i * 16 + 16], bias, r + i, d.outs, 16 * j, fine, mut out) }
+            r += now
+        }
+    }
+}
+
+/// Puts 16 numbers of the answer in place, their bias added.
+@inline(always)
+fn settle(part: [f32], bias: [f32], row: u64, outs: u64, at: u64, fine: bool, mut out: [f32]) {
+    let to = (if fine { row / 2 } else { row }) * outs + at
+    let more = fine && row % 2 == 1
+    if outs - at >= 16 {
+        let (from_left, from_right) = if more { (at8(out, to), at8(out, to + 8)) } else { (at8(bias, 0), at8(bias, 8)) }
+        put8(at8(part, 0) + from_left, mut out, to)
+        put8(at8(part, 8) + from_right, mut out, to + 8)
+    } else {
+        for i in 0..outs - at { out[to + i] = part[i] + (if more { out[to + i] } else { bias[i] }) }
+    }
+}
+
+/// out = x times the matrix, plus the bias. x is rows of `cols` numbers.
+pub fn Dense.apply(d: Dense, x: [f32], mut out: [f32]) {
+    let rows = x.len() / d.cols
+    let groups = d.words / d.group
+    let across = d.group * 4
+    let p = Packed.new(d, std.num.min(rows, BLOCK))
+    let whole = Vec.filled(d.words * 4, 0.0f32)
+    let above: i32 = if d.four { 8 } else { 128 }
+    let r0: u64 = 0
+    while r0 < rows {
+        let n = std.num.min(rows - r0, BLOCK)
+        for r in 0..n {
+            let row = x[(r0 + r) * d.cols..(r0 + r + 1) * d.cols]
+            if d.cols < whole.len() { for c in 0..d.cols { whole[c] = row[c] } }
+            for g in 0..groups {
+                let at = r * d.words + g * d.group
+                let from = if d.cols < whole.len() { whole[g * across..(g + 1) * across] } else { row[g * across..(g + 1) * across] }
+                let (step, start) = pack_group(from, above, mut p.bytes[at..at + d.group])
+                p.step[r * groups + g] = step
+                p.start[r * groups + g] = start
+            }
+        }
+        if p.pairs.len() > 0 { p.pair_up(n * d.words) }
+        multiply(d, p, n, false, mut out[r0 * d.outs..(r0 + n) * d.outs])
+        r0 += n
+    }
+}
+
+/// `apply` on all cores, a stretch of rows each.
+pub fn Dense.apply_all(d: Dense, x: [f32], mut out: [f32]) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut out, SHARE * d.outs) { i, mut part =>
+        let from = i * SHARE * d.cols
+        d.apply(x[from..from + part.len() / d.outs * d.cols], mut part)
+    }
+}
+
+/// The matrix as bytes, in the order it is used: sizes, scales, bias, weights.
+pub fn Dense.to_bytes(d: Dense) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for n in [d.words, d.group, if d.four { 1 } else { 0 }, d.scale.len()] { b.push_u32_le(n.to_u32()) }
+    for v in d.scale { b.push_u16_le(v.to_bits()) }
+    for v in d.bias { b.push_u32_le(v.to_bits()) }
+    b.push_bytes(d.weights[d.first..d.weights.len()])
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// The way back, without moving the weights. Nothing if the sizes do not fit.
+pub fn Dense.from_bytes(outs: u64, cols: u64, move bytes: Vec<u8>) -> Option<Dense> {
+    if bytes.len() < 16 || outs == 0 { return .None }
+    let (words, group, four, scales) = (word_at(bytes, 0), word_at(bytes, 1), word_at(bytes, 2) == 1, word_at(bytes, 3))
+    let panels = (outs + 15) / 16
+    let first = 16 + 2 * scales + 64 * panels
+    if group == 0 || words % group != 0 || cols > 4 * words || scales != panels * (words / group) * 16 || bytes.len() != first + panels * words * (if four { 32 } else { 64 }) { return .None }
+    let scale: Vec<f16> = Vec.with_capacity(scales)
+    for i in 0..scales { scale.push(std.f16.from_bits(std.bytes.load_u16_le(bytes, 16 + 2 * i))) }
+    let bias: Vec<f32> = Vec.with_capacity(16 * panels)
+    for i in 0..16 * panels { bias.push(std.f32.from_bits(std.bytes.load_u32_le(bytes, 16 + 2 * scales + 4 * i))) }
+    .Some(Dense { outs, cols, words, group, four, weights: bytes, first, scale, bias })
+}
+
+fn word_at(b: [u8], i: u64) -> u64 { std.bytes.load_u32_le(b, 4 * i).to_u64() }
+
+/// `apply` with the input kept to 16 bits, for the layers whose input must not be rounded to 8.
+/// Only for matrices with one scale a row and a whole number of 32 columns.
+pub fn Dense.apply_fine(d: Dense, x: [f32], mut out: [f32]) {
+    let rows = x.len() / d.cols
+    let some: u64 = BLOCK / 2
+    let p = Packed.new(d, 2 * std.num.min(rows, some))
+    let r0: u64 = 0
+    while r0 < rows {
+        let n = std.num.min(rows - r0, some)
+        for r in 0..n {
+            let row = x[(r0 + r) * d.cols..(r0 + r + 1) * d.cols]
+            let high = Vec.filled(d.words, 0i32)
+            let (step, start_high, start_low) = pack_fine(row, mut high, mut p.bytes[(2 * r + 1) * d.words..(2 * r + 2) * d.words])
+            for i in 0..d.words { p.bytes[2 * r * d.words + i] = high[i] }
+            p.step[2 * r] = step * 255.0
+            p.step[2 * r + 1] = step
+            p.start[2 * r] = start_high
+            p.start[2 * r + 1] = start_low
+        }
+        if p.pairs.len() > 0 { p.pair_up(2 * n * d.words) }
+        multiply(d, p, 2 * n, true, mut out[r0 * d.outs..(r0 + n) * d.outs])
+        r0 += n
+    }
+}
+
+/// Small random numbers for tests.
+fn noise(n: u64, seed: u64) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity(n)
+    let s = seed
+    for _ in 0..n {
+        s = (s * 1103515245 + 12345) % 2147483648
+        v.push((s / 65536 % 2001).to_f32() / 1000.0 - 1.0)
+    }
+    v
+}
+
+/// How far `apply` is from the plain sums, in shares of the largest answer.
+fn worst(outs: u64, cols: u64, four: bool, rows: u64, exact: bool) -> f32 {
+    let stored = if four { (cols + 63) / 64 * 64 } else { cols }
+    let groups = if four { stored / 64 } else { 1 }
+    let codes: Vec<u8> = Vec.with_capacity(outs * stored)
+    let zero: f32 = if four { 8.0 } else { 128.0 }
+    let size: f32 = if four { 7.0 } else { 127.0 }
+    let raw = noise(outs * stored, 1)
+    for o in 0..outs { for c in 0..stored { codes.push(((if c < cols { raw[o * stored + c] * size } else { 0.0 }) + zero).to_u8()) } }
+    let scale = [v.to_f16().to_f32() for v in noise(outs * groups, 2)]
+    let bias = noise(outs, 3)
+    let x = noise(rows * cols, 4)
+    let d = Dense.new(outs, cols, four, codes, scale, bias)
+    let y = Vec.filled(rows * outs, 0.0f32)
+    if exact { d.apply_fine(x, mut y) } else { d.apply(x, mut y) }
+    let (off, most) = (0.0f32, 0.0f32)
+    for r in 0..rows {
+        for o in 0..outs {
+            let want = bias[o]
+            for c in 0..cols { want += x[r * cols + c] * (codes[o * stored + c].to_f32() - zero) * scale[o * groups + (if four { c / 64 } else { 0 })] }
+            off = std.f32.max(off, (want - y[r * outs + o]).abs())
+            most = std.f32.max(most, want.abs())
+        }
+    }
+    off / most
+}
+
+test "4-bit and 8-bit matrices give the plain sums" {
+    assert worst(33, 192, true, 13, false) < 0.02
+    assert worst(16, 48, true, 8, false) < 0.02
+    assert worst(20, 128, false, 5, false) < 0.02
+    assert worst(20, 128, false, 5, true) < 0.0002
+    assert worst(40, 512, false, 11, true) < 0.0002
+}
+
+test "a matrix comes back from its bytes, and damaged bytes are refused" {
+    let codes = [(1 + i * 7 % 15).to_u8() for i in 0..20 * 128]
+    let d = Dense.new(20, 100, true, codes, noise(40, 8), noise(20, 9))
+    let b = d.to_bytes()
+    let x = noise(300, 10)
+    let (y, z) = (Vec.filled(60, 0.0f32), Vec.filled(60, 0.0f32))
+    d.apply(x, mut y)
+    let .Some(e) = Dense.from_bytes(20, 100, b.clone()) else { assert false; return }
+    e.apply(x, mut z)
+    assert y.eq(z)
+    assert Dense.from_bytes(20, 100, b[0..b.len() - 1].to_vec()).is_none()
+    assert Dense.from_bytes(40, 100, b.clone()).is_none()
+}

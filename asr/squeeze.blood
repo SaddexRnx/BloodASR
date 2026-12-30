@@ -1,0 +1,229 @@
+namespace asr
+
+// Whole numbers in as few bits as they need (rANS): likely ones cost less. Encoder and decoder keep
+// eight numbers of state side by side, so the decoder always has eight things to do at once.
+
+/// Shares are counted in 2048ths.
+const BITS: u32 = 11
+const WHOLE: u32 = 2048
+const LANES: u64 = 8
+/// A state is kept above this; two bytes come in when it falls below.
+const FLOOR: u32 = 65536
+
+pub struct Damaged {}
+
+/// How often each of `size` symbols comes, for every kind of place they stand in.
+pub struct Odds {
+    size: u64
+    /// 2048ths for each symbol, and what the ones before it add up to.
+    share: Vec<u32>
+    before: Vec<u32>
+    /// For each 2048th, whose it is.
+    owner: Vec<u8>
+}
+
+/// Odds out of counts, `size` for each kind of place. Every symbol that was counted gets a share.
+pub fn Odds.new(counts: [u64], size: u64) -> Odds {
+    let share: Vec<u32> = Vec.with_capacity(counts.len())
+    for k in 0..counts.len() / size {
+        let row = counts[k * size..(k + 1) * size]
+        let all: u64 = 0
+        for c in row { all += c }
+        let (left, most, at) = (WHOLE, 0u32, 0u64)
+        let first = share.len()
+        for i in 0..size {
+            let s: u32 = if row[i] == 0 { 0 } else { std.num.max(1, (row[i] * WHOLE.to_u64() / all).to_u32()) }
+            if s > most {
+                most = s
+                at = i
+            }
+            share.push(s)
+            left = left.wrapping_sub(s)
+        }
+        // what rounding left over, or took too much, goes to the commonest
+        share[first + at] = share[first + at].wrapping_add(left)
+    }
+    Odds.of_shares(share, size) ?? Odds { size, share: [], before: [], owner: [] }
+}
+
+/// Odds as they were written down, or nothing if they do not add up.
+pub fn Odds.of_shares(share: [u32], size: u64) -> Option<Odds> {
+    let before: Vec<u32> = Vec.with_capacity(share.len())
+    let owner: Vec<u8> = Vec.with_capacity(share.len() / size * WHOLE.to_u64())
+    for k in 0..share.len() / size {
+        let sum: u32 = 0
+        for i in 0..size {
+            let s = share[k * size + i]
+            if s > WHOLE - sum { return .None }
+            before.push(sum)
+            for _ in 0..s { owner.push(i.to_u8()) }
+            sum += s
+        }
+        if sum != WHOLE { return .None }
+    }
+    .Some(Odds { size, share: share.to_vec(), before, owner })
+}
+
+/// Symbols to bytes. `kinds` says for each one which odds apply.
+pub fn squeeze(symbols: [u8], kinds: [u16], odds: Odds) -> Vec<u8> {
+    let state = [FLOOR; 8]
+    // Written from the last symbol to the first, then turned round.
+    let words: Vec<u16> = []
+    let i = symbols.len()
+    while i > 0 {
+        i -= 1
+        let lane = i % LANES
+        let k = kinds[i].to_u64() * odds.size + symbols[i].to_u64()
+        let (s, b) = (odds.share[k], odds.before[k])
+        let x = state[lane]
+        if x.to_u64() >= (s.to_u64() << (32 - BITS.to_u64())) {
+            words.push((x & 0xffff).to_u16())
+            x = x >> 16
+        }
+        state[lane] = ((x / s) << BITS) + x % s + b
+    }
+    let out = std.bytes.Bytes.new()
+    for x in state { out.push_u32_le(x) }
+    i = words.len()
+    while i > 0 {
+        i -= 1
+        out.push_u16_le(words[i])
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// The other way: one symbol at a time, eight lanes in turn.
+pub struct Unsqueeze { state: [u32; 8], at: u64 }
+
+pub fn Unsqueeze.new(bytes: [u8]) -> Unsqueeze fails { Damaged } {
+    if bytes.len() < 32 { fail Damaged {} }
+    let state = [0u32; 8]
+    for i in 0..LANES { state[i] = std.bytes.load_u32_le(bytes, 4 * i) }
+    Unsqueeze { state, at: 32 }
+}
+
+/// The next symbol of `lane`, standing in a place of kind `k`. Past the end of the bytes it reads zeros.
+@inline(always) @overflow(wrap)
+fn Unsqueeze.next(mut u: Unsqueeze, bytes: [u8], odds: Odds, lane: u64, k: u64) -> u8 {
+    let x = u.state[lane]
+    let slot = x & (WHOLE - 1)
+    let s = odds.owner[(k << BITS.to_u64()) + slot.to_u64()]
+    let at = k * odds.size + s.to_u64()
+    x = odds.share[at] * (x >> BITS) + slot - odds.before[at]
+    if x < FLOOR {
+        x = (x << 16) | (if u.at + 2 <= bytes.len() { std.bytes.load_u16_le(bytes, u.at).to_u32() } else { 0 })
+        u.at += 2
+    }
+    u.state[lane] = x
+    s
+}
+
+/// Everything was read and nothing is left over.
+fn Unsqueeze.done(u: Unsqueeze, bytes: [u8]) -> bool {
+    for x in u.state { if x != FLOOR { return false } }
+    u.at == bytes.len()
+}
+
+/// `n` symbols that all have the same odds.
+pub fn unsqueeze(bytes: [u8], odds: Odds, n: u64) -> Vec<u8> fails { Damaged } {
+    let u = Unsqueeze.new(bytes)?
+    let out: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n { out.push(u.next(bytes, odds, i % LANES, 0)) }
+    if !u.done(bytes) { fail Damaged {} }
+    out
+}
+
+/// Weights of 4 bits come in groups of 64 that share a scale, so each group has one of the largest size.
+/// How large the others are likely to be shows in the ones before: the kind of place a weight stands in is
+/// their average, whether the largest has been, and how far into the group it is.
+pub const GROUP: u64 = 64
+pub const KINDS: u64 = 256
+
+@inline(always) @overflow(wrap)
+fn kind_of(sum: u32, seen: u32, i: u32) -> u64 {
+    let average = (sum + 18) * 8 / (i + 8)
+    (std.num.min(average.saturating_sub(8), 15) * 16 + seen * 8 + i / 8).to_u64()
+}
+
+/// How far a code is from zero.
+@inline(always) @overflow(wrap)
+fn size_of(code: u8) -> u32 { if code >= 8 { code.to_u32() - 8 } else { 8 - code.to_u32() } }
+
+/// The order weights are squeezed in: eight groups side by side, one weight of each in turn.
+fn beside(i: u64) -> u64 { i / (GROUP * LANES) * GROUP * LANES + i % LANES * GROUP + i % (GROUP * LANES) / LANES }
+
+/// Weights (0 to 15, 8 is zero) in that order, and the kind of place of each. Rows are filled up with zeros to whole eights of groups.
+pub fn places(codes: [u8]) -> (Vec<u8>, Vec<u16>) {
+    let n = (codes.len() + GROUP * LANES - 1) / (GROUP * LANES) * GROUP * LANES
+    let symbols: Vec<u8> = Vec.with_capacity(n)
+    let kinds: Vec<u16> = Vec.with_capacity(n)
+    let (sum, seen) = ([0u32; 8], [0u32; 8])
+    for i in 0..n {
+        let from = beside(i)
+        let code = if from < codes.len() { codes[from] } else { 8 }
+        let lane = i % LANES
+        let step = (i % (GROUP * LANES) / LANES).to_u32()
+        if step == 0 {
+            sum[lane] = 0
+            seen[lane] = 0
+        }
+        symbols.push(code)
+        kinds.push(kind_of(sum[lane], seen[lane], step).to_u16())
+        sum[lane] += size_of(code)
+        if size_of(code) >= 7 { seen[lane] = 1 }
+    }
+    (symbols, kinds)
+}
+
+/// `n` weights back in their own order.
+pub fn unsqueeze_weights(bytes: [u8], odds: Odds, n: u64) -> Vec<u8> fails { Damaged } {
+    let u = Unsqueeze.new(bytes)?
+    let whole = (n + GROUP * LANES - 1) / (GROUP * LANES) * GROUP * LANES
+    let out = Vec.filled(whole, 0u8)
+    for b in 0..whole / (GROUP * LANES) { eight_groups(mut u, bytes, odds, mut out[b * GROUP * LANES..(b + 1) * GROUP * LANES]) }
+    if !u.done(bytes) { fail Damaged {} }
+    out.truncate(n)
+    out
+}
+
+@overflow(wrap)
+fn eight_groups(mut u: Unsqueeze, bytes: [u8], odds: Odds, mut out: [u8]) {
+    let (sum, seen) = ([0u32; 8], [0u32; 8])
+    for i in 0..GROUP {
+        for lane in 0..LANES {
+            let code = u.next(bytes, odds, lane, kind_of(sum[lane], seen[lane], i.to_u32()))
+            out[lane * GROUP + i] = code
+            let size = size_of(code)
+            sum[lane] += size
+            if size >= 7 { seen[lane] = 1 }
+        }
+    }
+}
+
+test "squeezed numbers come back" {
+    let x: Vec<u8> = []
+    let counts = Vec.filled(7, 0u64)
+    for i in 0..1003 {
+        let v = i * i % 7
+        x.push(v.to_u8())
+        counts[v] += 1
+    }
+    let odds = Odds.new(counts, 7)
+    let b = squeeze(x, Vec.filled(1003, 0u16), odds)
+    assert b.len() < 420 && unsqueeze(b, odds, 1003)?.eq(x)
+    b.push(0)
+    assert (try unsqueeze(b, odds, 1003)).is_err()
+}
+
+test "squeezed weights come back" {
+    let x: Vec<u8> = []
+    for i in 0..700 { x.push((1 + (i * i + i / 3) % 15).to_u8()) }
+    let (symbols, kinds) = places(x)
+    let counts = Vec.filled(KINDS * 16, 0u64)
+    for i in 0..symbols.len() { counts[kinds[i].to_u64() * 16 + symbols[i].to_u64()] += 1 }
+    for k in 0..KINDS { counts[k * 16 + 8] += 1 }
+    let odds = Odds.new(counts, 16)
+    let b = squeeze(symbols, kinds, odds)
+    assert unsqueeze_weights(b, odds, 700)?.eq(x)
+    assert (try unsqueeze_weights(b[0..b.len() / 2], odds, 700)).is_err()
+}

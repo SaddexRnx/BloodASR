@@ -1,0 +1,231 @@
+namespace asr
+
+/// The file is damaged, or not a model this program reads.
+pub struct BadModel { pub why: str }
+
+/// How a part is written. The first four are plain; the converter makes them. `squeeze_model` turns
+/// them into the small ones, which are what people download.
+/// `ready` makes the last one on the user's computer: matrices exactly as the program uses them.
+pub enum Kind { Floats, Four, Eight, Text, Halves, SmallFour, SmallEight, Ready }
+
+/// Where a part of the file lies. Whole-number parts have `rows` rows of codes, then the scales.
+struct Part {
+    kind: Kind
+    rows: u64
+    cols: u64
+    at: u64
+    size: u64
+}
+
+/// A model on disk: named parts, read one at a time so the file is never in memory twice.
+pub struct ModelFile {
+    place: Place
+    parts: Map<str, Part>
+    config: Map<str, str>
+    /// For squeezed models: the odds of 4-bit weights, and the scales of all matrices, one after the other.
+    odds: Option<Odds>
+    scales: Vec<u8>
+}
+
+struct Reader { bytes: Vec<u8>, at: u64 }
+
+fn Reader.number(mut r: Reader, size: u64) -> u64 fails { BadModel } {
+    if r.at + size > r.bytes.len() { fail BadModel { why: "it ends too early" } }
+    let v: u64 = 0
+    for i in 0..size { v = v | (r.bytes[r.at + i].to_u64() << (8 * i)) }
+    r.at += size
+    v
+}
+
+/// A whole file as a place.
+pub fn Place.file(path: str) -> Place needs { std.sys.Fs } fails { std.sys.IoError } { Place { path: path.clone(), at: 0, size: std.sys.Fs.stat(path)?.len } }
+
+/// `size` bytes of a file from `at` on; fewer if it ends before.
+fn read_some(path: str, at: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let b = std.bytes.Bytes.new()
+    while b.len() < size {
+        if std.sys.Fs.read_at(fd, at + b.len(), size - b.len(), mut b)? == 0 { break }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+pub fn ModelFile.open(place: Place) -> ModelFile needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let size = place.size
+    let head = Reader { bytes: read_some(place.path, place.at, std.num.min(size, 131072))?, at: 4 }
+    if head.bytes.len() < 8 || !head.bytes[0..4].eq("ASR0") { fail BadModel { why: "it is not a speech model" } }
+    let parts: Map<str, Part> = Map.new()
+    for _ in 0..head.number(4)? {
+        let n = head.number(1)?
+        if head.at + n > head.bytes.len() { fail BadModel { why: "it ends too early" } }
+        let name = std.text.from_utf8_slice(head.bytes[head.at..head.at + n]) catch { _ => fail BadModel { why: "a name is damaged" } }
+        head.at += n
+        let kind: Kind = match head.number(1)? { 0 => .Floats, 1 => .Four, 2 => .Eight, 3 => .Text, 4 => .Halves, 5 => .SmallFour, 6 => .SmallEight, 7 => .Ready, _ => fail BadModel { why: "a part has an unknown kind" } }
+        let part = Part { kind, rows: head.number(4)?, cols: head.number(4)?, at: head.number(8)?, size: head.number(8)? }
+        if part.size > size || part.at > size - part.size || part.rows == 0 || part.rows > part.size || part.cols > size { fail BadModel { why: "a part lies outside the file" } }
+        parts.insert(name, part)
+    }
+    let m = ModelFile { place: place.clone(), parts, config: Map.new(), odds: .None, scales: [] }
+    for line in m.text("config")?.lines() {
+        if (try line.find("=")).ok() is .Some(eq) { m.config.insert(line[0..eq].clone(), line[eq + 1..line.len()].clone()) }
+    }
+    if m.has("odds") {
+        let (_, shares) = m.read("odds")?
+        m.odds = Odds.of_shares(two_bytes(shares), 16)
+        let (p, bytes) = m.read("scales")?
+        m.scales = own_odds(bytes, p.cols)?
+        if m.odds.is_none() || shares.len() != KINDS * 32 { fail BadModel { why: "its odds are damaged" } }
+    }
+    m
+}
+
+fn two_bytes(b: [u8]) -> Vec<u32> { [std.bytes.load_u16_le(b, 2 * i).to_u32() for i in 0..b.len() / 2] }
+
+/// `n` squeezed symbols with their odds in front.
+fn own_odds(bytes: [u8], n: u64) -> Vec<u8> fails { BadModel } {
+    let whole: Option<Odds> = if bytes.len() < 512 { .None } else { Odds.of_shares(two_bytes(bytes[0..512]), 256) }
+    let .Some(odds) = whole else { fail BadModel { why: "some odds are damaged" } }
+    unsqueeze(bytes[512..bytes.len()], odds, n) catch { _ => fail BadModel { why: "some numbers are damaged" } }
+}
+
+/// Scales are kept as 32nds of a power of two around a middle one. 0 stands for no weight at all.
+pub const SCALE_STEP: f32 = 32.0
+
+fn scale_of(symbol: u8, middle: f32) -> f32 { if symbol == 0 { 0.0 } else { middle * ((symbol.to_f32() - 128.0) / SCALE_STEP).exp2() } }
+
+pub fn ModelFile.has(m: ModelFile, name: str) -> bool { m.parts.contains(name) }
+
+fn ModelFile.part(m: ModelFile, name: str) -> Part fails { BadModel } {
+    let .Some(p) = m.parts.lookup(name) else { fail BadModel { why: "it has no $name" } }
+    p
+}
+
+fn ModelFile.read(m: ModelFile, name: str) -> (Part, Vec<u8>) needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let p = m.part(name)?
+    let bytes = read_some(m.place.path, m.place.at + p.at, p.size)?
+    if bytes.len() != p.size { fail BadModel { why: "it ends too early" } }
+    (p, bytes)
+}
+
+pub fn ModelFile.text(m: ModelFile, name: str) -> str needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let (_, bytes) = m.read(name)?
+    std.text.from_utf8(bytes) catch { _ => fail BadModel { why: "$name is damaged" } }
+}
+
+/// A setting, or "" without it.
+pub fn ModelFile.setting(m: ModelFile, name: str) -> str { m.config.lookup(name) ?? "" }
+
+/// A whole-number setting from 0 to `most`.
+pub fn ModelFile.number(m: ModelFile, name: str, most: u64) -> u64 fails { BadModel } {
+    let v = std.num.parse_u64(m.setting(name)) catch { _ => fail BadModel { why: "setting $name is missing" } }
+    if v > most { fail BadModel { why: "setting $name is too large" } }
+    v
+}
+
+pub fn ModelFile.real(m: ModelFile, name: str) -> f32 fails { BadModel } {
+    (std.num.parse_f64(m.setting(name)) catch { _ => fail BadModel { why: "setting $name is missing" } }).to_f32()
+}
+
+/// Real numbers, `count` of them.
+pub fn ModelFile.floats(m: ModelFile, name: str, count: u64) -> Vec<f32> needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let (p, bytes) = m.read(name)?
+    let v: Vec<f32> = Vec.with_capacity(count)
+    if p.kind is .Halves && bytes.len() == 2 * count {
+        for i in 0..count { v.push(std.f16.from_bits(std.bytes.load_u16_le(bytes, 2 * i)).to_f32()) }
+        return v
+    }
+    if !(p.kind is .Floats) || bytes.len() != 4 * count { fail BadModel { why: "$name has the wrong size" } }
+    for i in 0..count { v.push(std.f32.from_bits(std.bytes.load_u32_le(bytes, 4 * i))) }
+    v
+}
+
+/// Whole numbers with a scale for each group of columns. A code is `zero` above its number.
+pub struct Codes {
+    pub rows: u64
+    pub cols: u64
+    pub four: bool
+    pub zero: u8
+    pub codes: Vec<u8>
+    pub scale: Vec<f32>
+}
+
+pub fn ModelFile.codes(m: ModelFile, name: str) -> Codes needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let (p, bytes) = m.read(name)?
+    let four = p.kind is .Four | .SmallFour
+    // 4-bit rows are filled up to whole groups of 64
+    let stored = if four { (p.cols + 63) / 64 * 64 } else { p.cols }
+    let groups = if four { stored / 64 } else { 1 }
+    let count = p.rows * stored
+    let codes: Vec<u8> = []
+    let scale: Vec<f32> = Vec.with_capacity(p.rows * groups)
+    if p.kind is .SmallFour | .SmallEight {
+        // first where its scales are, and the middle one
+        if bytes.len() < 8 { fail BadModel { why: "$name is damaged" } }
+        let at = std.bytes.load_u32_le(bytes, 0).to_u64()
+        let middle = std.f32.from_bits(std.bytes.load_u32_le(bytes, 4))
+        if at + p.rows * groups > m.scales.len() { fail BadModel { why: "$name is damaged" } }
+        for s in m.scales[at..at + p.rows * groups] { scale.push(scale_of(s, middle)) }
+        let rest = bytes[8..bytes.len()]
+        codes = if four {
+            let .Some(odds) = m.odds else { fail BadModel { why: "its odds are missing" } }
+            unsqueeze_weights(rest, odds, count) catch { _ => fail BadModel { why: "$name is damaged" } }
+        } else { own_odds(rest, count)? }
+    } else {
+        if !(p.kind is .Four | .Eight) { fail BadModel { why: "$name has the wrong kind" } }
+        let body = if four { count / 2 } else { count }
+        if bytes.len() != body + p.rows * groups * 2 { fail BadModel { why: "$name has the wrong size" } }
+        codes = Vec.with_capacity(count)
+        for b in bytes[0..body] {
+            if four {
+                codes.push(b & 15)
+                codes.push(b >> 4)
+            } else {
+                codes.push(b ^ 128)
+            }
+        }
+        for i in 0..p.rows * groups { scale.push(std.f16.from_bits(std.bytes.load_u16_le(bytes, body + 2 * i)).to_f32()) }
+    }
+    Codes { rows: p.rows, cols: p.cols, four, zero: if four { 8 } else { 128 }, codes, scale }
+}
+
+/// The matrix `name`.weight with `cols` columns, and `name`.bias if there is one.
+pub fn ModelFile.dense(m: ModelFile, name: str, cols: u64) -> Dense needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let bias = if m.has("$name.bias") { m.floats("$name.bias", m.rows("$name.weight")?)? } else { [] }
+    m.matrix("$name.weight", cols, bias)?
+}
+
+/// The matrix `name` with `cols` columns and the bias given.
+pub fn ModelFile.matrix(m: ModelFile, name: str, cols: u64, bias: [f32]) -> Dense needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    if m.part(name)?.kind is .Ready {
+        let (p, bytes) = m.read(name)?
+        let .Some(d) = Dense.from_bytes(p.rows, p.cols, move bytes) else { fail BadModel { why: "$name is damaged" } }
+        if d.cols != cols || bias.len() > d.bias.len() { fail BadModel { why: "$name has the wrong shape" } }
+        for i in 0..bias.len() { d.bias[i] = bias[i] }
+        return d
+    }
+    let c = m.codes(name)?
+    if c.cols != cols || bias.len() > c.rows { fail BadModel { why: "$name has the wrong shape" } }
+    Dense.new(c.rows, c.cols, c.four, c.codes, c.scale, bias)
+}
+
+fn ModelFile.rows(m: ModelFile, name: str) -> u64 fails { BadModel } { m.part(name)?.rows }
+
+/// A small whole-number matrix as real numbers, row after row.
+pub fn ModelFile.grid(m: ModelFile, name: str, rows: u64, cols: u64) -> Vec<f32> needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    if m.part(name)?.kind is .Halves { return m.floats(name, rows * cols)? }
+    let c = m.codes(name)?
+    if c.rows != rows || c.cols != cols { fail BadModel { why: "$name has the wrong shape" } }
+    let stored = c.codes.len() / rows
+    let groups = c.scale.len() / rows
+    let v: Vec<f32> = Vec.with_capacity(rows * cols)
+    for r in 0..rows { for i in 0..cols { v.push((c.codes[r * stored + i].to_f32() - c.zero.to_f32()) * c.scale[r * groups + i / 64 * (if groups > 1 { 1 } else { 0 })]) } }
+    v
+}
+
+/// rows x cols numbers, turned to cols x rows.
+pub fn turned(x: [f32], rows: u64, cols: u64) -> Vec<f32> {
+    let y = Vec.filled(rows * cols, 0.0f32)
+    for r in 0..rows { for c in 0..cols { y[c * rows + r] = x[r * cols + c] } }
+    y
+}

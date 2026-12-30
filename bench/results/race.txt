@@ -1,0 +1,16 @@
+ar w12.wav 12 s of sound, 7 rounds
+  TinyASR (Rust)    0.77 s    103.0 MB
+  blood-stt         0.29 s    114.7 MB
+  BloodASR          0.27 s     11.4 MB
+en e12.wav 12 s of sound, 7 rounds
+  TinyASR (Rust)    0.59 s     65.9 MB
+  blood-stt         0.27 s     91.7 MB
+  BloodASR          0.27 s     11.3 MB
+ar w300.wav 300 s of sound, 5 rounds
+  TinyASR (Rust)   13.37 s    159.0 MB
+  blood-stt         4.37 s    214.9 MB
+  BloodASR          4.47 s     30.6 MB
+en e300.wav 300 s of sound, 5 rounds
+  TinyASR (Rust)    8.99 s    136.0 MB
+  blood-stt         5.08 s    192.1 MB
+  BloodASR          4.47 s     27.5 MB

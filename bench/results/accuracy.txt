@@ -1,0 +1,32 @@
+Words wrong in 100, on the test recordings of Google's FLEURS. Lower is better.
+Both programs heard the same files, with the same language pack, and were scored by the same script.
+Chinese and Khmer are counted in letters, because they put no spaces between words.
+"sample": the first recordings of the test set instead of all of them.
+
+language     recordings       TinyASR   BloodASR
+Arabic       428                 5.76       5.81
+English      647                 8.05       7.88
+Hindi        418                12.24      12.18
+Turkish      743                 6.91       6.67
+Azerbaijani  66 (sample)         9.60       8.86
+Chinese      86 (sample)         9.59       9.56
+Czech        72 (sample)         8.80       8.94
+French       84 (sample)         9.39       8.84
+German       62 (sample)         8.06       8.06
+Indonesian   70 (sample)         5.38       5.38
+Italian      55 (sample)         4.97       4.97
+Khmer        58 (sample)         7.86       8.20
+Malay        76 (sample)         8.03       8.22
+Marathi      60 (sample)        19.50      19.74
+Persian      60 (sample)         9.27       9.08
+Polish       95 (sample)         8.10       8.21
+Portuguese   65 (sample)         6.93       6.86
+Russian      81 (sample)         6.75       6.05
+Slovak       78 (sample)         5.21       5.14
+Spanish      71 (sample)         5.41       4.86
+Ukrainian    83 (sample)         7.17       7.17
+Urdu         92 (sample)        14.30      14.50
+Uzbek        70 (sample)            -       9.36
+
+Uzbek is written here in the new Latin alphabet (ş, ç) and in FLEURS in the old one (sh, ch). The number is
+for the same alphabet. Counted as they stand, both programs get 38 to 39 in 100 wrong.

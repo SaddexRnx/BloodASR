@@ -1,0 +1,5 @@
+namespace asr
+
+/// Whether this build is for processors with AVX-512 VNNI. `tools/build.sh` writes this line: it makes one
+/// build with it and one without, and the program picks the right one when it starts.
+pub const VNNI: bool = true

@@ -1,0 +1,77 @@
+namespace asr
+
+// One file holds everything: this program, a faster build of it for newer processors (packed), the
+// model, and at the very end 24 bytes that say how long the two are.
+
+/// The one system call that the standard library does not offer: a file that exists only in memory.
+extern service Loader {
+    @target(os: "linux")
+    fn memory_file(name: std.ffi.CStr, flags: u32) -> i32 = "memfd_create"
+}
+
+/// The C library keeps freed memory for later, up to 32 MB of it. This program would rather give it back.
+extern service Heap {
+    @target(os: "linux")
+    fn tune(what: i32, to: i32) -> i32 = "mallopt"
+}
+
+pub fn give_memory_back() needs { Heap } {
+    if !(std.os.target() is .Linux) { return }
+    // one pool for all threads, and large free blocks go back to the system as soon as they are free
+    let _ = Heap.tune(-8, 1)
+    let _ = Heap.tune(-3, 8388608)
+    let _ = Heap.tune(-1, 4194304)
+}
+
+const MARK: str = "ASRFILE1"
+/// Tells the faster build which file it came from.
+const HOME: str = "BLOODASR_HOME"
+
+/// Where the model lies: a file, and a stretch of it.
+pub struct Place { pub path: str, pub at: u64, pub size: u64 }
+
+struct Parts { model: Place, faster: Place }
+
+fn parts_of(path: str) -> Option<Parts> needs { std.sys.Fs } {
+    let size = if (try std.sys.Fs.stat(path)).ok() is .Some(s) { s.len } else { 0 }
+    if size < 24 { return .None }
+    let .Some(end) = (try read_some(path, size - 24, 24)).ok() else { return .None }
+    if end.len() != 24 || !end.view_of()[16..24].eq(MARK) { return .None }
+    let model = std.bytes.load_u64_le(end, 0)
+    let faster = std.bytes.load_u64_le(end, 8)
+    if model > size - 24 || faster > size - 24 - model { return .None }
+    let at = size - 24 - model
+    .Some(Parts { model: Place { path: path.clone(), at, size: model }, faster: Place { path: path.clone(), at: at - faster, size: faster } })
+}
+
+/// The model inside this program's own file, if it has one. On a processor the faster build is for,
+/// this does not return: that build takes over.
+pub fn own_model() -> Option<Place> needs { std.sys.Fs, std.sys.Env, std.sys.ProcSys, Loader } {
+    if !(std.os.target() is .Linux) { return .None }
+    if std.sys.Env.var(HOME) is .Some(home) { return .Some(parts_of(home)?.model) }
+    let .Some(path) = (try std.sys.Fs.read_link("/proc/self/exe")).ok() else { return .None }
+    let parts = parts_of(path)?
+    if !VNNI && std.cpu.has_avx512_vnni() && parts.faster.size > 0 { switch(parts.faster) catch { _ => () } }
+    .Some(parts.model)
+}
+
+/// Unpacks a program into memory and runs it instead of this one. Returns only if that fails;
+/// then this build does the work, more slowly.
+fn switch(p: Place) needs { std.sys.Fs, std.sys.Env, std.sys.ProcSys, Loader } fails { std.sys.IoError, std.compress.deflate.Error, std.os.Errno, std.Malformed } {
+    let program = std.compress.deflate.inflate(read_some(p.path, p.at, p.size)?, std.compress.deflate.Options { max_out: 16_777_216 })?
+    let fd = Loader.memory_file(c"bloodasr", 1)
+    if fd < 0 { return }
+    let path = "/proc/self/fd/$fd"
+    fill(path, program)?
+    let args: Vec<str> = [p.path.clone()]
+    for a in std.os.args() { args.push(a.clone()) }
+    let vars = std.sys.Env.snapshot().set(HOME, p.path)?
+    std.sys.exec_replace(path, args, vars)?
+}
+
+/// Writes into a file that exists. (`Fs.write` would make a new one next to it, which `/proc` does not allow.)
+fn fill(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    write_whole(fd, 0, bytes)?
+}

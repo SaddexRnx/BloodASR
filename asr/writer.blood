@@ -1,0 +1,345 @@
+namespace asr
+
+/// Turns what the encoder heard into tokens (pieces of words). It reads the last two tokens and,
+/// in most models, a memory of all earlier ones.
+pub struct Writer {
+    /// A row of WIDTH numbers for every token.
+    codes: Vec<u8>
+    scale: Vec<f32>
+    /// Channels in groups of 4: for each output, 4 inputs of 2 tokens.
+    taps: Vec<f32>
+    memory: Option<Memory>
+    /// Added to every row: which language to write.
+    language: Vec<f32>
+    from_heard: Dense
+    from_written: Dense
+    out: Dense
+    /// How many frames to go on after a token (0 to 4). Models without it look at every frame.
+    pace: Option<Dense>
+}
+
+struct Memory { inp: Dense, state: Dense, out: Dense, gate: f32 }
+
+/// A token of the text, and the frame (40 ms) it was written at.
+@derive(Copy)
+pub struct Token { pub id: u64, pub frame: u64 }
+
+/// A text so far, and all the writer needs to go on with it.
+struct Draft {
+    tokens: Vec<Token>
+    score: f32
+    last: u64
+    before: u64
+    cell: Vec<f32>
+    ready: Vec<f32>
+    /// The last token is not in `cell` and `ready` yet.
+    behind: bool
+}
+
+const WIDTH: u64 = 512
+/// The token that means "nothing new".
+const NOTHING: u64 = 0
+/// Tokens in a row without going on, at most.
+const RUN: u64 = 5
+/// Texts kept while searching.
+const DRAFTS: u64 = 4
+
+pub fn Writer.open(m: ModelFile) -> Writer needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    if m.number("context", 99)? != 2 { fail BadModel { why: "the writer has a shape this program does not know" } }
+    let words = m.codes("decoder.embedding.weight")?
+    if words.four || words.cols != WIDTH { fail BadModel { why: "the writer has a shape this program does not know" } }
+    let l = "decoder.lstm"
+    let memory: Option<Memory> = .None
+    if m.has("$l.weight_ih_l0") {
+        let n = 4 * WIDTH
+        memory = .Some(Memory {
+            inp: m.matrix("$l.weight_ih_l0", WIDTH, m.floats("$l.bias_ih_l0", n)?)?
+            state: m.matrix("$l.weight_hh_l0", WIDTH, m.floats("$l.bias_hh_l0", n)?)?
+            out: m.matrix("decoder.lstm_proj.weight", WIDTH, [])?
+            gate: m.floats("decoder.lstm_gate_m.g", 1)?[0]
+        })
+    }
+    let w = Writer {
+        taps: m.grid("decoder.conv.weight", WIDTH, 8)?
+        memory
+        language: if m.has("lang_dec.weight") { m.floats("lang_dec.weight", WIDTH)? } else { [] }
+        from_heard: m.dense("joiner.encoder_proj", HEARD)?
+        from_written: m.dense("joiner.decoder_proj", WIDTH)?
+        out: m.dense("joiner.output_linear", WIDTH)?
+        pace: if m.has("joiner.duration_linear.weight") { .Some(m.dense("joiner.duration_linear", WIDTH)?) } else { .None }
+        codes: words.codes
+        scale: words.scale
+    }
+    if w.out.outs != w.scale.len() || w.from_heard.outs != WIDTH || w.from_written.outs != WIDTH { fail BadModel { why: "the writer's parts do not fit" } }
+    w
+}
+
+fn Writer.word(w: Writer, id: u64, mut row: [f32]) {
+    for i in 0..WIDTH { row[i] = (w.codes[id * WIDTH + i].to_f32() - 128.0) * w.scale[id] }
+}
+
+fn Writer.start(w: Writer) -> Draft {
+    let d = Draft { tokens: [], score: 0.0, last: NOTHING, before: NOTHING, cell: Vec.filled(2 * WIDTH, 0.0f32), ready: [], behind: true }
+    let one: Vec<Draft> = [move d]
+    w.catch_up(mut one)
+    one.pop() ?? Draft { tokens: [], score: 0.0, last: 0, before: 0, cell: [], ready: [], behind: false }
+}
+
+/// Takes in the last token of every draft that is behind, all in one go.
+fn Writer.catch_up(w: Writer, mut drafts: [Draft]) {
+    let late: Vec<u64> = []
+    for i in 0..drafts.len() { if drafts[i].behind { late.push(i) } }
+    let n = late.len()
+    if n == 0 { return }
+    let rows = Vec.filled(n * WIDTH, 0.0f32)
+    let near = Vec.filled(2 * WIDTH, 0.0f32)
+    for i in 0..n {
+        w.word(drafts[late[i]].before, mut near[0..WIDTH])
+        w.word(drafts[late[i]].last, mut near[WIDTH..2 * WIDTH])
+        for c in 0..WIDTH {
+            let sum: f32 = 0.0
+            for k in 0..4 { sum += w.taps[c * 8 + 2 * k] * near[c / 4 * 4 + k] + w.taps[c * 8 + 2 * k + 1] * near[WIDTH + c / 4 * 4 + k] }
+            rows[i * WIDTH + c] = std.f32.max(sum, 0.0)
+        }
+    }
+    if w.memory is .Some(m) {
+        let words = Vec.filled(n * WIDTH, 0.0f32)
+        let states = Vec.filled(n * WIDTH, 0.0f32)
+        for i in 0..n {
+            w.word(drafts[late[i]].last, mut words[i * WIDTH..(i + 1) * WIDTH])
+            add(mut states[i * WIDTH..(i + 1) * WIDTH], drafts[late[i]].cell[0..WIDTH])
+        }
+        let gates = Vec.filled(n * 4 * WIDTH, 0.0f32)
+        let more = Vec.filled(n * 4 * WIDTH, 0.0f32)
+        m.inp.apply(words, mut gates)
+        m.state.apply(states, mut more)
+        add(mut gates, more)
+        for i in 0..n {
+            let at = late[i]
+            remember(gates[i * 4 * WIDTH..(i + 1) * 4 * WIDTH], mut drafts[at].cell)
+            for c in 0..WIDTH { states[i * WIDTH + c] = drafts[at].cell[c] }
+        }
+        m.out.apply(states, mut words)
+        for i in 0..rows.len() { rows[i] += m.gate * words[i] }
+    }
+    if w.language.len() > 0 { for i in 0..n { add(mut rows[i * WIDTH..(i + 1) * WIDTH], w.language) } }
+    let ready = Vec.filled(n * WIDTH, 0.0f32)
+    w.from_written.apply(rows, mut ready)
+    for i in 0..n {
+        drafts[late[i]].ready = ready[i * WIDTH..(i + 1) * WIDTH].to_vec()
+        drafts[late[i]].behind = false
+    }
+}
+
+fn Draft.write(mut d: Draft, id: u64, frame: u64) {
+    d.tokens.push(Token { id, frame })
+    d.before = d.last
+    d.last = id
+    d.behind = true
+}
+
+/// What comes next at frame `i` for each draft: ln of how likely every token is, and every pace.
+struct Next { tokens: Vec<f32>, paces: Vec<f32> }
+
+fn Writer.next(w: Writer, heard: [f32], i: u64, drafts: [Draft]) -> Next {
+    let n = drafts.len()
+    let mix = Vec.filled(n * WIDTH, 0.0f32)
+    for r in 0..n {
+        let c: u64 = 0
+        while c < WIDTH {
+            put8(tanh8(at8(heard, i * WIDTH + c) + at8(drafts[r].ready, c)), mut mix, r * WIDTH + c)
+            c += 8
+        }
+    }
+    let tokens = Vec.filled(n * w.out.outs, 0.0f32)
+    w.out.apply(mix, mut tokens)
+    let paces: Vec<f32> = []
+    if w.pace is .Some(p) {
+        paces = Vec.filled(n * p.outs, 0.0f32)
+        p.apply(mix, mut paces)
+        for r in 0..n { ln_shares(mut paces[r * p.outs..(r + 1) * p.outs]) }
+    }
+    for r in 0..n { ln_shares(mut tokens[r * w.out.outs..(r + 1) * w.out.outs]) }
+    Next { tokens, paces }
+}
+
+/// x less the ln of the sum of e^x.
+fn ln_shares(mut x: [f32]) {
+    let whole = x.len() / 8 * 8
+    let all = if whole > 0 { log_sum_exp(x[0..whole]) } else { -1.0e30f32 }
+    for i in whole..x.len() { all = join_scores(all, x[i]) }
+    for i in 0..x.len() { x[i] -= all }
+}
+
+/// ln (e^a + e^b)
+fn join_scores(a: f32, b: f32) -> f32 {
+    let (high, low) = if a > b { (a, b) } else { (b, a) }
+    high + (1.0 + (low - high).exp()).ln()
+}
+
+fn best_of(x: [f32], from: u64) -> u64 {
+    let best = from
+    for i in from..x.len() { if x[i] > x[best] { best = i } }
+    best
+}
+
+/// The text by always taking the likeliest next step.
+fn Writer.straight(w: Writer, heard: [f32]) -> Vec<Token> {
+    let frames = heard.len() / WIDTH
+    let one: Vec<Draft> = [w.start()]
+    let (i, run) = (0u64, 0u64)
+    while i < frames {
+        w.catch_up(mut one)
+        let next = w.next(heard, i, one)
+        let id = best_of(next.tokens, 0)
+        if id != NOTHING {
+            one[0].write(id, i)
+            run += 1
+        }
+        let on: u64 = if next.paces.len() == 0 { if id == NOTHING { 1 } else { 0 } } else { best_of(next.paces, if id == NOTHING { 1 } else { 0 }) }
+        // With a pace a frame may hold a run of tokens, without one at most 3.
+        let most: u64 = if next.paces.len() == 0 { 3 } else { RUN }
+        if on == 0 && run >= most { on = 1 }
+        if on > 0 { run = 0 }
+        i += on
+    }
+    one[0].tokens.clone()
+}
+
+/// Puts `d` among drafts of the same frame; drafts with the same text become one.
+fn gather_draft(mut to: Vec<Draft>, move d: Draft) {
+    for i in 0..to.len() {
+        if same_text(to[i].tokens, d.tokens) {
+            to[i].score = join_scores(to[i].score, d.score)
+            return
+        }
+    }
+    to.push(d)
+}
+
+fn same_text(a: [Token], b: [Token]) -> bool {
+    if a.len() != b.len() { return false }
+    let i = a.len()
+    // Drafts differ at the end first.
+    while i > 0 {
+        i -= 1
+        if a[i].id != b[i].id { return false }
+    }
+    true
+}
+
+/// The DRAFTS best of `drafts`.
+fn prune(mut drafts: Vec<Draft>) {
+    drafts.sort_by { a, b => if a.score > b.score { Ordering.Less } else { if a.score < b.score { Ordering.Greater } else { Ordering.Equal } } }
+    drafts.truncate(DRAFTS)
+}
+
+/// A step a draft could take: its score then, the token, and the frames to go on.
+@derive(Copy)
+struct Step { score: f32, id: u64, on: u64 }
+
+fn offer(mut best: Vec<Step>, s: Step) {
+    if best.len() == DRAFTS && s.score <= best[DRAFTS - 1].score { return }
+    let at = best.len()
+    while at > 0 && s.score > best[at - 1].score { at -= 1 }
+    if best.len() == DRAFTS { best.truncate(DRAFTS - 1) }
+    best.push(s)
+    let i = best.len() - 1
+    while i > at {
+        best[i] = best[i - 1]
+        i -= 1
+    }
+    best[at] = s
+}
+
+/// The likeliest text of all, following the DRAFTS best at every frame.
+fn Writer.search(w: Writer, heard: [f32]) -> Vec<Token> {
+    let frames = heard.len() / WIDTH
+    if frames == 0 { return [] }
+    let outs = w.out.outs
+    // Drafts waiting at each frame, and those past the last.
+    let at: Vec<Vec<Draft>> = []
+    for _ in 0..frames + 1 { at.push([]) }
+    at[0].push(w.start())
+    for i in 0..frames {
+        let now = std.mem.replace(mut at[i], move [])
+        let round: u64 = 0
+        while now.len() > 0 && round <= RUN {
+            prune(mut now)
+            w.catch_up(mut now)
+            let next = w.next(heard, i, now)
+            let stay: Vec<Draft> = []
+            for r in 0..now.len() {
+                let tokens = next.tokens[r * outs..(r + 1) * outs]
+                let paces = if next.paces.len() == 0 { [] } else { next.paces[r * next.paces.len() / now.len()..(r + 1) * next.paces.len() / now.len()] }
+                let likely: Vec<Step> = []
+                for k in 0..outs { offer(mut likely, Step { score: tokens[k], id: k, on: 1 }) }
+                let steps: Vec<Step> = []
+                for s in likely {
+                    if paces.len() == 0 { offer(mut steps, Step { score: now[r].score + s.score, id: s.id, on: 1 }) }
+                    for on in 0..paces.len() { if s.id != NOTHING || on > 0 { offer(mut steps, Step { score: now[r].score + s.score + paces[on], id: s.id, on }) } }
+                }
+                for s in steps {
+                    let d = now[r].clone()
+                    d.score = s.score
+                    if s.id != NOTHING { d.write(s.id, i) }
+                    if s.on == 0 { gather_draft(mut stay, move d) } else { gather_draft(mut at[std.num.min(i + s.on, frames)], move d) }
+                }
+            }
+            now = stay
+            round += 1
+        }
+        // Still here after the longest run: on by one frame.
+        for d in move now { gather_draft(mut at[i + 1], move d) }
+    }
+    prune(mut at[frames])
+    at[frames][0].tokens.clone()
+}
+
+/// The text of what was heard (rows of HEARD numbers, 25 a second).
+///
+/// The search adds up how likely each step is, so a text with fewer steps can win only because it is
+/// short: it may leave out whole sentences the encoder heard well. Where it wrote nothing for a while and the
+/// straight text has words there, the straight text is the one to trust.
+pub fn Writer.write(w: Writer, move encoded: Vec<f32>) -> Vec<Token> {
+    let heard = Vec.filled(encoded.len() / HEARD * WIDTH, 0.0f32)
+    w.from_heard.apply(encoded, mut heard)
+    encoded = []
+    let searched = w.search(heard)
+    if !has_gap(searched, heard.len() / WIDTH) { return searched }
+    let straight = w.straight(heard)
+    if lost(searched, straight) >= LOST { straight } else { searched }
+}
+
+/// Tokens left out before the straight text is taken, and frames within which a token counts as written.
+const LOST: u64 = 3
+const NEAR: u64 = 12
+
+/// Whether there is room for a lost sentence: a stretch of 2 NEAR frames with no token.
+fn has_gap(text: [Token], frames: u64) -> bool {
+    let last: u64 = 0
+    for t in text {
+        if t.frame > last + 2 * NEAR { return true }
+        last = t.frame
+    }
+    frames > last + 2 * NEAR
+}
+
+/// Tokens of `straight` with no token of `searched` near them.
+fn lost(searched: [Token], straight: [Token]) -> u64 {
+    let (count, j) = (0u64, 0u64)
+    for t in straight {
+        while j < searched.len() && searched[j].frame + NEAR < t.frame { j += 1 }
+        if j == searched.len() || searched[j].frame > t.frame + NEAR { count += 1 }
+    }
+    count
+}
+
+test "words left out are counted" {
+    let full = [Token { id: 1, frame: 0 }, Token { id: 2, frame: 20 }, Token { id: 3, frame: 40 }]
+    let part = [Token { id: 1, frame: 2 }]
+    assert lost(part, full) == 2
+    assert lost(full, full) == 0
+    assert lost([], full) == 3
+    assert lost(full, []) == 0
+}

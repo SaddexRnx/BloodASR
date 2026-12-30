@@ -1,0 +1,198 @@
+namespace asr
+
+// Eight numbers at a time: the small maths every layer shares.
+
+pub fn wide(x: f32) -> simd<f32, 8> { std.simd.f32x8.splat(x) }
+
+@inline(always)
+pub fn at8(x: [f32], i: u64) -> simd<f32, 8> { std.simd.f32x8.load_slice(x, i) }
+
+@inline(always)
+pub fn put8(v: simd<f32, 8>, mut x: [f32], i: u64) { std.simd.f32x8.store_slice(v, mut x, i) }
+
+@inline(always)
+pub fn fma8(a: simd<f32, 8>, b: simd<f32, 8>, c: simd<f32, 8>) -> simd<f32, 8> { std.simd.f32x8.fma(a, b, c) }
+
+/// The same 256 bits, read as numbers.
+@inline(always)
+fn as_floats(v: simd<i32, 8>) -> simd<f32, 8> {
+    let b = [0u8; 32]
+    std.simd.i32x8.store(v, mut b, 0)
+    std.simd.f32x8.load(b, 0)
+}
+
+@inline(always)
+fn as_bits(v: simd<f32, 8>) -> simd<i32, 8> {
+    let b = [0u8; 32]
+    std.simd.f32x8.store(v, mut b, 0)
+    std.simd.i32x8.load(b, 0)
+}
+
+/// e^x, right to about six digits.
+@inline(always) @overflow(wrap)
+pub fn exp8(x: simd<f32, 8>) -> simd<f32, 8> {
+    // x = n ln 2 + r. Adding 1.5 * 2^23 leaves n in the low bits.
+    let magic = wide(12582912.0)
+    let y = std.simd.f32x8.min(std.simd.f32x8.max(x, wide(-87.0)), wide(88.0))
+    let k = fma8(y, wide(1.442695), magic)
+    let n = k - magic
+    let r = fma8(n, wide(-0.00000014286068), fma8(n, wide(-0.693147), y))
+    let p = fma8(wide(0.008374816), r, wide(0.041915078))
+    p = fma8(p, r, wide(0.16666399))
+    p = fma8(p, r, wide(0.49998846))
+    p = fma8(p, r, wide(1.0))
+    p = fma8(p, r, wide(1.0))
+    let power = (as_bits(k) - std.simd.i32x8.splat(0x4b400000 - 127)) << 23
+    p * as_floats(power)
+}
+
+/// ln x for x > 0.
+@inline(always) @overflow(wrap)
+pub fn ln8(x: simd<f32, 8>) -> simd<f32, 8> {
+    // x = m 2^e with m around 1; ln m from its atanh series.
+    let b = as_bits(x)
+    let e = (b - std.simd.i32x8.splat(0x3f3504f3)) >> 23
+    let m = as_floats(b - (e << 23))
+    let one = wide(1.0)
+    let s = (m - one) / (m + one)
+    let z = s * s
+    let p = fma8(z, fma8(z, fma8(z, wide(0.2857143), wide(0.4)), wide(0.6666667)), wide(2.0))
+    fma8(std.simd.i32x8.to_f32(e), wide(0.6931472), s * p)
+}
+
+@inline(always)
+pub fn sigmoid8(x: simd<f32, 8>) -> simd<f32, 8> { wide(1.0) / (wide(1.0) + exp8(-x)) }
+
+@inline(always)
+pub fn tanh8(x: simd<f32, 8>) -> simd<f32, 8> { wide(1.0) - wide(2.0) / (exp8(x + x) + wide(1.0)) }
+
+pub fn sigmoid(x: f32) -> f32 { 1.0 / (1.0 + (-x).exp()) }
+
+/// Zipformer's activation: ln(1 + e^(x - shift)) - 0.08 x - c.
+pub fn swoosh(mut x: [f32], shift: f32, c: f32) {
+    let zero = wide(0.0)
+    let i: u64 = 0
+    while i < x.len() {
+        let v = at8(x, i)
+        let y = v - wide(shift)
+        let most = std.simd.f32x8.max(y, zero)
+        // -|y| = min(y, -y)
+        let soft = most + ln8(wide(1.0) + exp8(std.simd.f32x8.min(y, -y)))
+        put8(fma8(v, wide(-0.08), soft - wide(c)), mut x, i)
+        i += 8
+    }
+}
+
+pub fn swoosh_left(mut x: [f32]) { swoosh(mut x, 4.0, 0.035) }
+
+pub fn swoosh_right(mut x: [f32]) { swoosh(mut x, 1.0, 0.3132617) }
+
+/// y += x
+pub fn add(mut y: [f32], x: [f32]) {
+    let i: u64 = 0
+    while i < y.len() {
+        put8(at8(y, i) + at8(x, i), mut y, i)
+        i += 8
+    }
+}
+
+/// x = from + (x - from) * k, channel by channel.
+pub fn blend(from: [f32], mut x: [f32], k: [f32]) {
+    let d = k.len()
+    for t in 0..x.len() / d {
+        let i: u64 = 0
+        while i < d {
+            let o = at8(from, t * d + i)
+            put8(fma8(at8(x, t * d + i) - o, at8(k, i), o), mut x, t * d + i)
+            i += 8
+        }
+    }
+}
+
+/// Each row of x scaled to `scale` over its distance from `bias`.
+pub fn level(mut x: [f32], bias: [f32], scale: f32) {
+    let d = bias.len()
+    for t in 0..x.len() / d { level_row(mut x[t * d..t * d + d], bias, scale) }
+}
+
+fn level_row(mut row: [f32], bias: [f32], scale: f32) {
+    let s = wide(0.0)
+    let i: u64 = 0
+    while i < row.len() {
+        let v = at8(row, i) - at8(bias, i)
+        s = fma8(v, v, s)
+        i += 8
+    }
+    let k = wide(scale / (std.simd.f32x8.reduce_add(s) / row.len().to_f32()).sqrt())
+    i = 0
+    while i < row.len() {
+        put8(at8(row, i) * k, mut row, i)
+        i += 8
+    }
+}
+
+/// The largest of x and the ln of the sum of e^x. x has a whole number of eights.
+pub fn log_sum_exp(x: [f32]) -> f32 {
+    let top = wide(-1.0e30)
+    let i: u64 = 0
+    while i < x.len() {
+        top = std.simd.f32x8.max(top, at8(x, i))
+        i += 8
+    }
+    let most = std.simd.f32x8.reduce_max(top)
+    let sum = wide(0.0)
+    i = 0
+    while i < x.len() {
+        sum = sum + exp8(at8(x, i) - wide(most))
+        i += 8
+    }
+    most + std.simd.f32x8.reduce_add(sum).ln()
+}
+
+/// x as shares that add up to 1.
+pub fn softmax(mut x: [f32]) {
+    let top = wide(-1.0e30)
+    let i: u64 = 0
+    while i < x.len() {
+        top = std.simd.f32x8.max(top, at8(x, i))
+        i += 8
+    }
+    let most = wide(std.simd.f32x8.reduce_max(top))
+    let sum = wide(0.0)
+    i = 0
+    while i < x.len() {
+        let v = exp8(at8(x, i) - most)
+        sum = sum + v
+        put8(v, mut x, i)
+        i += 8
+    }
+    let k = wide(1.0 / std.simd.f32x8.reduce_add(sum))
+    i = 0
+    while i < x.len() {
+        put8(at8(x, i) * k, mut x, i)
+        i += 8
+    }
+}
+
+test "e^x and ln x are close to the slow ones" {
+    let x = Vec.filled(8, 0.0f32)
+    for i in 0..4000 {
+        let v = i.to_f32() * 0.02 - 40.0
+        put8(exp8(wide(v)), mut x, 0)
+        assert (x[0] / v.exp() - 1.0).abs() < 0.000005
+        let u = i.to_f32() * 0.03 + 0.01
+        put8(ln8(wide(u)), mut x, 0)
+        assert (x[0] - u.ln()).abs() < 0.000005
+    }
+}
+
+test "softmax adds up and keeps the order" {
+    let x = Vec.filled(16, 0.0f32)
+    for i in 0..16 { x[i] = i.to_f32() }
+    let all = log_sum_exp(x)
+    softmax(mut x)
+    let s: f32 = 0.0
+    for v in x { s += v }
+    assert (s - 1.0).abs() < 0.00001 && x[15] > x[14]
+    assert (all - (15.0 - x[15].ln())).abs() < 0.0001
+}

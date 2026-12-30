@@ -1,0 +1,7 @@
+{
+  // bloodasr.sdxrnx.xyz: the files in docs/, plus one small script for the video.
+  "name": "bloodasr",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "../docs", "binding": "ASSETS", "run_worker_first": ["/demo.mp4"] }
+}

@@ -1,0 +1,420 @@
+namespace asr
+
+/// A layer of the encoder: who listens to whom (attention), with three small networks and two
+/// convolutions in between. All of it works on rows of `dim` numbers, one row a frame.
+///
+/// A layer is not kept in memory. Each step reads its own weights, uses them and lets them go.
+pub struct Layer { pub name: str, pub dim: u64, pub heads: u64, pub taps: u64 }
+
+struct Pair { inp: Dense, out: Dense }
+
+/// Each channel's own filter over time, between two matrices.
+struct Conv {
+    inp: Dense
+    out: Dense
+    taps: u64
+    /// taps x dim. `past` is a filter that sees only earlier frames, `both` its sum with one that sees all.
+    past: Vec<f32>
+    both: Vec<f32>
+    /// 2 x taps x dim: how the full filter changes near the first and the last frame.
+    edge: Vec<f32>
+    past_bias: Vec<f32>
+    full_bias: Vec<f32>
+}
+
+pub const ASK: u64 = 32
+pub const PLACE: u64 = 4
+pub const PLACE_IN: u64 = 48
+/// Columns in a panel of keys.
+const KEYS: u64 = 64
+/// Frames that listen together, and one core's portion of them.
+const SIX: u64 = 6
+const PORTION: u64 = 48
+/// Frames listened to come in blocks of 8. A block where nobody gives more than this share is left out.
+/// Almost all blocks are, which saves most of the memory and time.
+const FAINT: f32 = 0.001
+
+/// Panels heard on each side of a frame's own.
+const FAR: u64 = 2
+
+/// Who listens to whom, for a portion of the frames. For each head and each six frames: which blocks of
+/// frames they hear, and six times eight shares for each block.
+struct Shares {
+    /// Where the blocks of each six start; one more at the end.
+    first: Vec<u32>
+    block: Vec<u16>
+    share: Vec<f16>
+}
+
+fn Pair.open(m: ModelFile, name: str, dim: u64) -> Pair needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let inp = m.dense("$name.in_proj", dim)?
+    Pair { out: m.dense("$name.out_proj", inp.outs)?, inp }
+}
+
+fn Conv.open(m: ModelFile, name: str, dim: u64, taps: u64) -> Conv needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let half = taps / 2 + 1
+    let past = turned(m.grid("$name.depthwise_conv.causal_conv.weight", dim, half)?, dim, half)
+    let both = turned(m.grid("$name.depthwise_conv.chunkwise_conv.weight", dim, taps)?, dim, taps)
+    let scale = m.grid("$name.depthwise_conv.chunkwise_conv_scale", 2, dim * taps)?
+    let edge = turned(scale[0..dim * taps], dim, taps)
+    for v in turned(scale[dim * taps..2 * dim * taps], dim, taps) { edge.push(v) }
+    for i in 0..past.len() { both[i] += past[i] }
+    let c = Conv {
+        inp: m.dense("$name.in_proj", dim)?
+        out: m.dense("$name.out_proj", dim)?
+        taps, past, both, edge
+        past_bias: m.floats("$name.depthwise_conv.causal_conv.bias", dim)?
+        full_bias: m.floats("$name.depthwise_conv.chunkwise_conv.bias", dim)?
+    }
+    if c.inp.outs != 2 * dim || c.out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    c
+}
+
+/// x += what a small network makes of each row.
+fn feed(m: ModelFile, name: str, mut x: [f32], dim: u64) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let p = Pair.open(m, name, dim)?
+    if p.out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    std.tasks.par_for_chunks_mut(mut x, SHARE * dim) { _, mut part =>
+        let rows = part.len() / dim
+        let hidden = Vec.filled(rows * p.inp.outs, 0.0f32)
+        p.inp.apply(part, mut hidden)
+        swoosh_left(mut hidden)
+        let y = Vec.filled(part.len(), 0.0f32)
+        p.out.apply(hidden, mut y)
+        add(mut part, y)
+    }
+}
+
+fn padded(n: u64) -> u64 { (n + KEYS - 1) / KEYS * KEYS }
+
+/// How much each frame listens to each other one, a portion of the frames at a time.
+fn Layer.listen(l: Layer, m: ModelFile, x: [f32], places: [f32]) -> Vec<Shares> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let ask = m.dense("${l.name}.self_attn_weights.in_proj", l.dim)?
+    let place = m.dense("${l.name}.self_attn_weights.linear_pos", PLACE_IN)?
+    let across = l.heads * (2 * ASK + PLACE)
+    if ask.outs != across || place.outs != l.heads * PLACE { fail BadModel { why: "${l.name} has the wrong shape" } }
+    let t = x.len() / l.dim
+    let wide_t = padded(t)
+    let y = Vec.filled(t * across, 0.0f32)
+    ask.apply_all(x, mut y)
+    let spots = 2 * t - 1
+    let p = Vec.filled(spots * place.outs, 0.0f32)
+    place.apply(places, mut p)
+    // Keys in panels of 64 frames, number by number, and the places the same way, for each head.
+    let keys = Vec.filled(l.heads * ASK * wide_t, 0.0f32)
+    let gap = spots + KEYS
+    let turned_places = Vec.filled(l.heads * PLACE * gap, 0.0f32)
+    for h in 0..l.heads {
+        for j in 0..t { for c in 0..ASK { keys[(h * wide_t / KEYS + j / KEYS) * ASK * KEYS + c * KEYS + j % KEYS] = y[j * across + (l.heads + h) * ASK + c] } }
+        for n in 0..spots { for c in 0..PLACE { turned_places[(h * PLACE + c) * gap + n] = p[(n * l.heads + h) * PLACE + c] } }
+    }
+    let (heads, asked) = (l.heads, y.view_of())
+    std.tasks.par_map_dynamic<u64, Shares>([i for i in 0..(t + PORTION - 1) / PORTION], 1) { i =>
+        let (from, to) = (i * PORTION, std.num.min((i + 1) * PORTION, t))
+        let out = Shares { first: [0], block: [], share: [] }
+        let row = Vec.filled(SIX * wide_t, 0.0f32)
+        for h in 0..heads {
+            let own_keys = keys[h * ASK * wide_t..(h + 1) * ASK * wide_t]
+            let own_places = turned_places[h * PLACE * gap..(h + 1) * PLACE * gap]
+            let f = from
+            while f < to {
+                let n = std.num.min(SIX, to - f)
+                for r in 0..n {
+                    let at = (f + r) * across
+                    hear_all(asked[at + h * ASK..at + (h + 1) * ASK], own_keys, asked[at + 2 * heads * ASK + h * PLACE..at + 2 * heads * ASK + (h + 1) * PLACE], own_places, gap, t, t - 1 - f - r, mut row[r * wide_t..(r + 1) * wide_t])
+                }
+                out.keep(row, wide_t, n)
+                f += SIX
+            }
+        }
+        out
+    }
+}
+
+/// The shares one frame gives to all frames.
+fn hear_all(q: [f32], keys: [f32], s: [f32], places: [f32], gap: u64, t: u64, from: u64, mut row: [f32]) {
+    // Only panels near the frame itself: what is further away than FAR of them hardly counts.
+    let own = (t - 1 - from) / KEYS
+    let (first, end) = (own.saturating_sub(FAR) * KEYS, std.num.min((own + FAR + 1) * KEYS, row.len()))
+    for b in first / KEYS..end / KEYS { score(q, keys[b * ASK * KEYS..(b + 1) * ASK * KEYS], s, places, gap, from + b * KEYS, mut row[b * KEYS..(b + 1) * KEYS]) }
+    for j in t..row.len() { row[j] = -1.0e9 }
+    softmax(mut row[first..end])
+    for j in 0..first { row[j] = 0.0 }
+    for j in end..row.len() { row[j] = 0.0 }
+}
+
+/// Adds the shares of `n` frames, `wide_t` numbers each, without the faint blocks.
+fn Shares.keep(mut s: Shares, rows: [f32], wide_t: u64, n: u64) {
+    let faint = FAINT
+    let j: u64 = 0
+    while j < wide_t {
+        let most = wide(0.0)
+        for r in 0..n { most = std.simd.f32x8.max(most, at8(rows, r * wide_t + j)) }
+        if std.simd.f32x8.reduce_max(most) > faint {
+            s.block.push((j / 8).to_u16())
+            for r in 0..SIX {
+                let v = if r < n { std.simd.f32x8.to_f16(at8(rows, r * wide_t + j)) } else { std.simd.f32x8.to_f16(wide(0.0)) }
+                for x in std.simd.f16x8.to_array(v) { s.share.push(x) }
+            }
+        }
+        j += 8
+    }
+    s.first.push(s.block.len().to_u32())
+}
+
+/// One question against 64 keys, plus the scores of their places.
+fn score(q: [f32], keys: [f32], s: [f32], places: [f32], gap: u64, from: u64, mut out: [f32]) {
+    let sum = [wide(0.0); 8]
+    for c in 0..ASK {
+        let v = wide(q[c])
+        for k in 0..8 { sum[k] = fma8(v, at8(keys, c * KEYS + 8 * k), sum[k]) }
+    }
+    for c in 0..PLACE {
+        let v = wide(s[c])
+        for k in 0..8 { sum[k] = fma8(v, at8(places, c * gap + from + 8 * k), sum[k]) }
+    }
+    for k in 0..8 { put8(sum[k], mut out, 8 * k) }
+}
+
+/// Values of frames, `apart` numbers from one frame to the next.
+@derive(Copy)
+struct Values { t: u64, apart: u64 }
+
+/// For six frames, 16 of the values each as two eights (from `a` and from `b` on), added up by the shares.
+@inline(never)
+fn six_hear(blocks: [u16], share: [f32], x: [f32], v: Values, a: u64, b: u64, mut out: [f32]) {
+    let s = [wide(0.0); 12]
+    for i in 0..blocks.len() {
+        let first = blocks[i].to_u64() * 8
+        for k in 0..std.num.min(8, v.t - first) {
+            let left = at8(x, (first + k) * v.apart + a)
+            let right = at8(x, (first + k) * v.apart + b)
+            for r in 0..SIX {
+                let w = wide(share[(i * SIX + r) * 8 + k])
+                s[2 * r] = fma8(w, left, s[2 * r])
+                s[2 * r + 1] = fma8(w, right, s[2 * r + 1])
+            }
+        }
+    }
+    for r in 0..2 * SIX { put8(s[r], mut out, 8 * r) }
+}
+
+/// What a portion of the frames hears with head `h`: `size` numbers of each value from `at` on, put at the same place of `out`.
+fn Shares.gather(s: Shares, h: u64, heads: u64, x: [f32], v: Values, at: u64, size: u64, mut out: [f32]) {
+    let frames = out.len() / v.apart
+    let sixes = (s.first.len() - 1) / heads
+    let sum = Vec.filled(16 * SIX, 0.0f32)
+    let share: Vec<f32> = []
+    for g in 0..sixes {
+        let (from, to) = (s.first[h * sixes + g].to_u64(), s.first[h * sixes + g + 1].to_u64())
+        share.truncate(0)
+        for i in from * SIX..to * SIX { for w in std.simd.f32x8.to_array(std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(s.share, 8 * i))) { share.push(w) } }
+        let n = std.num.min(SIX, frames - g * SIX)
+        let c: u64 = 0
+        while c < size {
+            // the last two eights may overlap the ones before
+            let a = std.num.min(c, size - 8)
+            let b = std.num.min(c + 8, size - 8)
+            six_hear(s.block[from..to], share, x, v, at + a, at + b, mut sum)
+            for r in 0..n {
+                put8(at8(sum, 16 * r), mut out, (g * SIX + r) * v.apart + at + a)
+                put8(at8(sum, 16 * r + 8), mut out, (g * SIX + r) * v.apart + at + b)
+            }
+            c += 16
+        }
+    }
+}
+
+/// x += what each frame hears from the others.
+fn Layer.hear(l: Layer, m: ModelFile, name: str, mut x: [f32], shares: [Shares]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let (dim, heads) = (l.dim, l.heads)
+    let p = Pair.open(m, name, dim)?
+    let across = p.inp.outs
+    if across != heads * 12 || p.out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    let v = Values { t: x.len() / dim, apart: across }
+    let values = Vec.filled(v.t * across, 0.0f32)
+    p.inp.apply_all(x, mut values)
+    std.tasks.par_for_chunks_mut(mut x, PORTION * dim) { i, mut part =>
+        let o = Vec.filled(part.len() / dim * across, 0.0f32)
+        for h in 0..heads { shares[i].gather(h, heads, values, v, 12 * h, 12, mut o) }
+        let y = Vec.filled(part.len(), 0.0f32)
+        p.out.apply(o, mut y)
+        add(mut part, y)
+    }
+}
+
+/// As `hear`, with the first head only and a gate before and after.
+fn Layer.hear_gated(l: Layer, m: ModelFile, mut x: [f32], shares: [Shares]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let (dim, heads) = (l.dim, l.heads)
+    let name = "${l.name}.nonlin_attention"
+    let size = 3 * dim / 4
+    let p = Pair { inp: m.dense("$name.in_proj", dim)?, out: m.dense("$name.out_proj", size)? }
+    if p.inp.outs != 3 * size || p.out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    // For each frame its values, then the gates for what it hears.
+    let v = Values { t: x.len() / dim, apart: 2 * size }
+    let both = Vec.filled(v.t * 2 * size, 0.0f32)
+    let from: [f32] = x
+    std.tasks.par_for_chunks_mut(mut both, SHARE * 2 * size) { i, mut part =>
+        let rows = part.len() / (2 * size)
+        let z = Vec.filled(rows * 3 * size, 0.0f32)
+        p.inp.apply(from[i * SHARE * dim..(i * SHARE + rows) * dim], mut z)
+        for r in 0..rows {
+            let c: u64 = 0
+            while c < size {
+                let at = r * 3 * size + c
+                put8(at8(z, at + size) * tanh8(at8(z, at)), mut part, r * 2 * size + c)
+                put8(at8(z, at + 2 * size), mut part, r * 2 * size + size + c)
+                c += 8
+            }
+        }
+    }
+    std.tasks.par_for_chunks_mut(mut x, PORTION * dim) { i, mut part =>
+        let rows = part.len() / dim
+        let heard = Vec.filled(rows * 2 * size, 0.0f32)
+        shares[i].gather(0, heads, both, v, 0, size, mut heard)
+        let o = Vec.filled(rows * size, 0.0f32)
+        for r in 0..rows {
+            let c: u64 = 0
+            while c < size {
+                put8(at8(heard, r * 2 * size + c) * at8(both, (i * PORTION + r) * 2 * size + size + c), mut o, r * size + c)
+                c += 8
+            }
+        }
+        let y = Vec.filled(part.len(), 0.0f32)
+        p.out.apply(o, mut y)
+        add(mut part, y)
+    }
+}
+
+/// x += the convolution of x over time.
+fn Layer.convolve(l: Layer, m: ModelFile, name: str, mut x: [f32]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let dim = l.dim
+    let v = Conv.open(m, name, dim, l.taps)?
+    let t = x.len() / dim
+    let side = v.taps / 2
+    let g = Vec.filled(t * dim, 0.0f32)
+    let from: [f32] = x
+    std.tasks.par_for_chunks_mut(mut g, SHARE * dim) { i, mut part =>
+        let rows = part.len() / dim
+        let z = Vec.filled(rows * 2 * dim, 0.0f32)
+        v.inp.apply(from[i * SHARE * dim..(i * SHARE + rows) * dim], mut z)
+        for r in 0..rows {
+            let c: u64 = 0
+            while c < dim {
+                put8(at8(z, r * 2 * dim + c) * sigmoid8(at8(z, r * 2 * dim + dim + c)), mut part, r * dim + c)
+                c += 8
+            }
+        }
+    }
+    std.tasks.par_for_chunks_mut(mut x, SHARE * dim) { i, mut part =>
+        let rows = part.len() / dim
+        let h = Vec.filled(part.len(), 0.0f32)
+        for r in 0..rows {
+            let (before, after) = (i * SHARE + r, t - 1 - i * SHARE - r)
+            if before >= v.taps && after >= v.taps {
+                v.filter(g[(before - side) * dim..(before + side + 1) * dim], mut h[r * dim..(r + 1) * dim])
+            } else {
+                // Zeros before the first frame and after the last.
+                let near = Vec.filled(v.taps * dim, 0.0f32)
+                let (low, high) = (side.saturating_sub(before), std.num.min(v.taps, side + after + 1))
+                add(mut near[low * dim..high * dim], g[(before + low - side) * dim..(before + high - side) * dim])
+                v.filter_edge(near, before, after, t, mut h[r * dim..(r + 1) * dim])
+            }
+        }
+        swoosh_right(mut h)
+        let y = Vec.filled(part.len(), 0.0f32)
+        v.out.apply(h, mut y)
+        add(mut part, y)
+    }
+}
+
+/// The filter at a frame far from both ends.
+fn Conv.filter(v: Conv, near: [f32], mut out: [f32]) {
+    let dim = out.len()
+    let i: u64 = 0
+    while i < dim {
+        let s = [wide(0.0); 8]
+        for k in 0..8 { s[k] = at8(v.past_bias, i + 8 * k) + at8(v.full_bias, i + 8 * k) }
+        for u in 0..v.taps { for k in 0..8 { s[k] = fma8(at8(v.both, u * dim + i + 8 * k), at8(near, u * dim + i + 8 * k), s[k]) } }
+        for k in 0..8 { put8(s[k], mut out, i + 8 * k) }
+        i += 64
+    }
+}
+
+/// The filter near the first or the last frame, where the full part changes.
+fn Conv.filter_edge(v: Conv, near: [f32], before: u64, after: u64, t: u64, mut out: [f32]) {
+    let dim = out.len()
+    // Which row of the edge table each end uses, if any.
+    let left: Option<u64> = if t < v.taps { .Some(before) } else { if before < v.taps { .Some(before) } else { .None } }
+    let right: Option<u64> = if t < v.taps { .Some(v.taps - t + before) } else { if after < v.taps { .Some(v.taps - 1 - after) } else { .None } }
+    let i: u64 = 0
+    while i < dim {
+        let past = at8(v.past_bias, i)
+        for u in 0..v.taps / 2 + 1 { past = fma8(at8(v.past, u * dim + i), at8(near, u * dim + i), past) }
+        let full = at8(v.full_bias, i)
+        for u in 0..v.taps {
+            let k = at8(v.both, u * dim + i)
+            if u <= v.taps / 2 { k = k - at8(v.past, u * dim + i) }
+            full = fma8(k, at8(near, u * dim + i), full)
+        }
+        let k = wide(1.0)
+        if left is .Some(row) { k = k + at8(v.edge, row * dim + i) }
+        if right is .Some(row) { k = k + at8(v.edge, (v.taps + row) * dim + i) }
+        put8(fma8(full, k, past), mut out, i)
+        i += 8
+    }
+}
+
+/// `places`: where each frame lies from each other one (`relative_places`).
+pub fn Layer.run(l: Layer, m: ModelFile, mut x: [f32], places: [f32]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let n = l.name
+    let from = x.to_vec()
+    let shares = l.listen(m, x, places)?
+    feed(m, "$n.feed_forward1", mut x, l.dim)?
+    l.hear_gated(m, mut x, shares)?
+    l.hear(m, "$n.self_attn1", mut x, shares)?
+    l.convolve(m, "$n.conv_module1", mut x)?
+    feed(m, "$n.feed_forward2", mut x, l.dim)?
+    blend(from, mut x, m.floats("$n.bypass_mid.bypass_scale", l.dim)?)
+    l.hear(m, "$n.self_attn2", mut x, shares)?
+    l.convolve(m, "$n.conv_module2", mut x)?
+    feed(m, "$n.feed_forward3", mut x, l.dim)?
+    level(mut x, m.floats("$n.norm.bias", l.dim)?, m.floats("$n.norm.log_scale", 1)?[0].exp())
+    blend(from, mut x, m.floats("$n.bypass.bypass_scale", l.dim)?)
+}
+
+/// 48 waves for every distance from -(t - 1) to t - 1.
+pub fn relative_places(t: u64) -> Vec<f32> {
+    let y: Vec<f32> = Vec.with_capacity((2 * t - 1) * PLACE_IN)
+    let c = PLACE_IN.to_f32().sqrt()
+    let long = PLACE_IN.to_f32() / (2.0 * 3.1415927)
+    for n in 0..2 * t - 1 {
+        let far = n.to_f32() - (t - 1).to_f32()
+        let sign: f32 = if far > 0.0 { 1.0 } else { if far < 0.0 { -1.0 } else { 0.0 } }
+        let a = (c * sign * ((far.abs() + c).ln() - c.ln()) / long).atan()
+        for f in 0..PLACE_IN / 2 {
+            let (s, k) = (a * (f + 1).to_f32()).sin_cos()
+            y.push(k)
+            y.push(if f == PLACE_IN / 2 - 1 { 1.0 } else { s })
+        }
+    }
+    y
+}
+
+test "blocks nobody listens to are left out, and the others add up" {
+    let wide_t: u64 = 64
+    let rows = Vec.filled(SIX * wide_t, 0.0f32)
+    // six frames that all hear frame 10 and, half as much, frame 41
+    for r in 0..SIX {
+        rows[r * wide_t + 10] = 0.5
+        rows[r * wide_t + 41] = 0.25
+    }
+    let s = Shares { first: [0], block: [], share: [] }
+    s.keep(rows, wide_t, SIX)
+    assert s.block.len() == 2 && s.block[0] == 1 && s.block[1] == 5
+    let v = Values { t: 50, apart: 12 }
+    let x: Vec<f32> = [(i % 97).to_f32() for i in 0..50 * 12]
+    let out = Vec.filled(SIX * 12, 0.0f32)
+    s.gather(0, 1, x, v, 0, 12, mut out)
+    for r in 0..SIX { for c in 0..12 { assert (out[r * 12 + c] - 0.5 * x[10 * 12 + c] - 0.25 * x[41 * 12 + c]).abs() < 0.001 } }
+}

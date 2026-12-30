@@ -1,0 +1,93 @@
+namespace asr
+
+/// A matrix of real numbers, for the few small layers that have one. 16 outputs to a panel.
+pub struct Plain {
+    pub outs: u64
+    pub cols: u64
+    weights: Vec<f32>
+    bias: Vec<f32>
+}
+
+/// `rows` holds one row of weights for each output.
+pub fn Plain.new(rows: [f32], cols: u64, bias: [f32]) -> Plain {
+    let outs = rows.len() / cols
+    let panels = (outs + 15) / 16
+    let weights = Vec.filled(panels * cols * 16, 0.0f32)
+    for o in 0..outs { for c in 0..cols { weights[(o / 16 * cols + c) * 16 + o % 16] = rows[o * cols + c] } }
+    let filled = Vec.filled(panels * 16, 0.0f32)
+    for i in 0..bias.len() { filled[i] = bias[i] }
+    Plain { outs, cols, weights, bias: filled }
+}
+
+/// `n` rows of x, `apart` numbers from one to the next, times a panel of 16 columns: added to `sum`.
+@inline(always)
+fn rows_by_panel(n: u64, x: [f32], apart: u64, panel: [f32], mut sum: [f32]) {
+    let s = [wide(0.0); 12]
+    for r in 0..2 * n { s[r] = at8(sum, 8 * r) }
+    for c in 0..panel.len() / 16 {
+        let left = at8(panel, 16 * c)
+        let right = at8(panel, 16 * c + 8)
+        for r in 0..n {
+            let v = wide(x[r * apart + c])
+            s[2 * r] = fma8(v, left, s[2 * r])
+            s[2 * r + 1] = fma8(v, right, s[2 * r + 1])
+        }
+    }
+    for r in 0..2 * n { put8(s[r], mut sum, 8 * r) }
+}
+
+@inline(never)
+fn six_by_panel(x: [f32], apart: u64, panel: [f32], mut sum: [f32]) { rows_by_panel(6, x, apart, panel, mut sum) }
+
+@inline(never)
+fn two_by_panel(x: [f32], apart: u64, panel: [f32], mut sum: [f32]) { rows_by_panel(2, x, apart, panel, mut sum) }
+
+@inline(never)
+fn one_by_panel(x: [f32], panel: [f32], mut sum: [f32]) { rows_by_panel(1, x, 0, panel, mut sum) }
+
+/// As many rows as fit in one go, of `left`; how many that were.
+pub fn some_by_panel(left: u64, x: [f32], apart: u64, panel: [f32], mut sum: [f32]) -> u64 {
+    if left >= 6 {
+        six_by_panel(x, apart, panel, mut sum)
+        return 6
+    }
+    if left >= 2 {
+        two_by_panel(x, apart, panel, mut sum)
+        return 2
+    }
+    one_by_panel(x, panel, mut sum)
+    1
+}
+
+/// out = x times the matrix, plus the bias. x is rows of `cols` numbers.
+pub fn Plain.apply(p: Plain, x: [f32], mut out: [f32]) {
+    let rows = x.len() / p.cols
+    let sum = Vec.filled(96, 0.0f32)
+    for j in 0..(p.outs + 15) / 16 {
+        let panel = p.weights[j * p.cols * 16..(j + 1) * p.cols * 16]
+        let wide_part = std.num.min(16, p.outs - 16 * j)
+        let r: u64 = 0
+        while r < rows {
+            for i in 0..6 { for k in 0..16 { sum[16 * i + k] = p.bias[16 * j + k] } }
+            let n = some_by_panel(rows - r, x[r * p.cols..rows * p.cols], p.cols, panel, mut sum)
+            for i in 0..n { for k in 0..wide_part { out[(r + i) * p.outs + 16 * j + k] = sum[16 * i + k] } }
+            r += n
+        }
+    }
+}
+
+test "a plain matrix gives the plain sums" {
+    let (outs, cols, rows) = (20u64, 9u64, 8u64)
+    let w = noise(outs * cols, 5)
+    let bias = noise(outs, 6)
+    let x = noise(rows * cols, 7)
+    let y = Vec.filled(rows * outs, 0.0f32)
+    Plain.new(w, cols, bias).apply(x, mut y)
+    for r in 0..rows {
+        for o in 0..outs {
+            let want = bias[o]
+            for c in 0..cols { want += x[r * cols + c] * w[o * cols + c] }
+            assert (want - y[r * outs + o]).abs() < 0.0001
+        }
+    }
+}
