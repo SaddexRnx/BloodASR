@@ -32,6 +32,7 @@ fn work(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, signs: Signs,
         let .Some(job) = (try jobs.recv()).ok() else { return }
         match move job {
             .Use { language } => {
+                if move voice is .Some(v) { v.close() }
                 voice = .None
                 match move open_language(language, folder, news, signs) {
                     .Ok(v) => {
@@ -112,7 +113,11 @@ fn fetch(l: Language, path: str, news: std.sync.Channel<News>, signs: Signs) nee
     if hex(hash) != l.hash { fail Broken { why: "The language arrived damaged. Try again." } }
     tell(news, .Fetching { share: 1.0 })
     let made = "$path.new"
-    let _ = asr.make_ready(asr.ModelFile.open(asr.Place.file(small)?)?, made)?
+    {
+        let m = asr.ModelFile.open(asr.Place.file(small)?)?
+        defer m.close()
+        let _ = asr.make_ready(m, made)?
+    }
     std.sys.Fs.rename(made, path)?
 }
 

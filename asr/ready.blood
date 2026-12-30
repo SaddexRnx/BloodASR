@@ -88,6 +88,7 @@ fn write_whole(fd: std.os.Fd, at: u64, bytes: [u8]) needs { std.sys.Fs } fails {
 /// keep it in, it is made in memory.
 pub fn ready_place(place: Place) -> Place needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, Loader } fails { BadModel, std.sys.IoError } {
     let m = ModelFile.open(place)?
+    defer m.close()
     if !m.has("odds") { return place.clone() }
     if kept_place(m, place) is .Some(p) { return p }
     let fd = if std.os.target() is .Linux { Loader.memory_file(c"model", 1) } else { -1 }
@@ -120,7 +121,11 @@ const FOLDER: str = "bloodasr"
 fn usable(path: str) -> bool needs { std.sys.Fs } {
     let .Some(place) = (try Place.file(path)).ok() else { return false }
     let model: Option<ModelFile> = try ModelFile.open(place)
-    model.is_some()
+    if move model is .Some(m) {
+        m.close()
+        return true
+    }
+    false
 }
 
 /// A number that differs between models: made from the first part of the file, where the odds are.
