@@ -2,7 +2,7 @@
 
 <a href="https://bloodasr.sdxrnx.xyz"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg"><img src="docs/logo/logo.svg" alt="BloodASR" height="64"></picture></a>
 
-### Speech to text on your own computer, in 11 MB of memory
+### Speak into any program. Your words are written there, on your own computer
 
 [![Release](https://img.shields.io/github/v/release/SaddexRnx/BloodASR?color=d4142f&label=release)](https://github.com/SaddexRnx/BloodASR/releases/latest)
 [![Tests](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml/badge.svg)](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml)
@@ -12,26 +12,42 @@
 
 <br>
 
-<img src="docs/demo.gif" alt="BloodASR writes the words while somebody speaks" width="860">
+<img src="docs/demo.gif" alt="Somebody holds Ctrl and the Windows key and speaks, and the words are written into a note. Then the app writes down a video." width="860">
 
 </div>
 
 <br>
 
-BloodASR writes down what you say, and what is said in your recordings and videos. It is one file with a language inside.
-There is nothing to install, no account, and nothing is sent anywhere.
+BloodASR writes down what you say, and what is said in your recordings and videos. There is nothing to install, no account,
+and your sound is sent nowhere.
 
-- **Live.** Words appear while you speak.
+- **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles.
-- **Offline.** Everything happens on your computer, without a graphics card.
-- **Small.** About 32 MB to download, 11 MB of memory for a short recording and about 30 MB for a long one.
+- **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed.
+- **Light.** The Windows app takes 10 to 14 MB of memory while it listens on an old, low-resource PC. No graphics card.
 
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
+<div align="center"><img src="docs/app.png" alt="The BloodASR window: recordings on the left, the text of a video with its times on the right" width="820"></div>
+
 ## Download
 
-For 64-bit Linux, on a processor with AVX2 (most since about 2015). Choose your language:
+### Windows
+
+**[Download BloodASR.exe](https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe)**, 3 MB. Start it and choose your language.
+
+- It is made for 64-bit Windows 10 and 11, and tested on Windows 11. Old processors without AVX2 work too.
+- Windows warns about it, because it is new and not signed: press **More info**, then **Run anyway**. The code is all here, and
+  [`SHA256SUMS`](https://github.com/SaddexRnx/BloodASR/releases/latest/download/SHA256SUMS) lets you check the file.
+- Press the keys shortly, and it keeps listening until you press them again. Other keys can be chosen in the settings.
+- Closing the window leaves it by the clock. Your texts are kept in `%LOCALAPPDATA%\BloodASR` and nowhere else.
+- It cannot write into programs that run as administrator.
+
+### Linux
+
+One file for each language, for 64-bit Linux on a processor with AVX2 (most since about 2015). It opens a page in your browser.
+Choose your language:
 
 | Language | | Language | | Language | |
 |---|---|---|---|---|---|
@@ -51,7 +67,7 @@ chmod +x bloodasr-en-linux-x64
 ./bloodasr-en-linux-x64
 ```
 
-Open the address it shows, `http://127.0.0.1:7710`, and press **Speak** or drop in a file. Windows and macOS are next.
+Open the address it shows, `http://127.0.0.1:7710`, and press **Speak** or drop in a file.
 
 <details>
 <summary><b>Use it from the command line</b></summary>
@@ -70,7 +86,7 @@ ffmpeg -i film.mp4 -ar 16000 -ac 1 film.wav
 
 ## Benchmarks
 
-Most memory used for 12 seconds of Arabic:
+Most memory used by the engine on Linux, for 12 seconds of Arabic:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/memory-dark.svg"><img src="docs/memory.svg" alt="blood-stt 115 MB, TinyASR 103 MB, BloodASR 11 MB" width="760"></picture>
 
@@ -86,6 +102,10 @@ Most memory used for 12 seconds of Arabic:
 From start to text, all on the same computer with 2 cores and AVX-512 VNNI. Without AVX-512 VNNI, BloodASR takes about
 twice as long. blood-stt runs five kinds of models and knows more languages. The full results are in
 [`bench/results`](bench/results), and [`bench/race.py`](bench/race.py) produced them.
+
+The number for the Windows app is what Task Manager showed while the app listened with its window minimized: four readings
+from 9.8 to 14.2 MB. With the window open, all memory that Windows sets aside for it was about 28 MB. The two ways of
+counting cannot be compared with each other, or with the table above.
 
 <details>
 <summary><b>Accuracy in all 23 languages</b></summary>
@@ -134,10 +154,11 @@ there means little. Chinese and Khmer are counted in letters.
 | **No sentence goes missing** | Where somebody speaks and no word comes out, that stretch is heard a second time. |
 | **Everything in one file** | An entropy coder made for 4-bit weights packs the model. The first start unpacks it once, in about half a second, into `~/.cache/bloodasr` (37 MB). |
 | **Two builds inside** | The program starts the faster one by itself where the processor allows it. |
+| **The app draws itself** | No browser and no graphics card: Blood draws the window, and Windows only the letters, in every script. |
 
 ## Limits
 
-- It does not find out which language is spoken. You choose the file.
+- It does not find out which language is spoken. You choose it.
 - It does not tell speakers apart.
 - It makes mistakes, mostly with names and in noise. Read the text before you rely on it.
 
@@ -147,8 +168,17 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26, Python with NumPy, 
 
 ```sh
 blood test               # the unit tests
-tools/release.sh out     # gets the models and makes the files for all 23 languages
+tools/release.sh out     # gets the models and makes the Linux files for all 23 languages
 ```
+
+The Windows app is built on Linux too, with clang 18, lld 18, MinGW-w64 and Python with fontTools:
+
+```sh
+tools/build-windows.sh out
+```
+
+The engine is in [`asr`](asr), the app in [`app`](app), and the little that has to talk to Windows itself, in C, in
+[`app/windows`](app/windows).
 
 Found a mistake, or want your language? [Open an issue](https://github.com/SaddexRnx/BloodASR/issues).
 
