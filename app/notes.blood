@@ -1,0 +1,125 @@
+namespace app
+
+/// Something written down: a recording, or words that were spoken into the microphone.
+struct Note {
+    /// Its file, named after the moment it was made.
+    id: str
+    name: str
+    language: str
+    /// "2026-12-30 15:40"
+    when: str
+    seconds: f32
+    /// How long the writing took, in thousandths of a second.
+    took: u64
+    /// How loud it is from start to end: one letter from "a" (silent) to "z" for each bar.
+    bars: str
+}
+
+const FIRST_LINE: str = "BloodASR note 1"
+
+fn Note.to_text(n: Note, words: [asr.Word]) -> str {
+    let out = "$FIRST_LINE\n${n.name.replace("\n", " ")}\n${n.language}\n${n.when}\n${n.seconds}\n${n.took}\n${n.bars}\n\n"
+    for w in words { out.push("${w.from}\t${w.to}\t${w.text}\n") }
+    out
+}
+
+fn note_of(id: str, text: str) -> Option<Note> {
+    let l = text.split("\n")
+    if l.len() < 7 || l[0] != FIRST_LINE { return .None }
+    .Some(Note { id: id.clone(), name: l[1].clone(), language: l[2].clone(), when: l[3].clone(), seconds: (std.num.parse_f64(l[4]) ?? 0.0).to_f32(), took: std.num.parse_u64(l[5]) ?? 0, bars: l[6].clone() })
+}
+
+fn words_of(text: str) -> Vec<asr.Word> {
+    let out: Vec<asr.Word> = []
+    let body = false
+    for line in text.split("\n") {
+        if !body { body = line.len() == 0; continue }
+        let p = line.split("\t")
+        if p.len() != 3 { continue }
+        out.push(asr.Word { from: (std.num.parse_f64(p[0]) ?? 0.0).to_f32(), to: (std.num.parse_f64(p[1]) ?? 0.0).to_f32(), text: p[2].clone() })
+    }
+    out
+}
+
+fn note_path(folder: str, id: str) -> str { "$folder/notes/$id.txt" }
+
+/// All notes, the newest first. Only the beginning of each file is read.
+fn all_notes(folder: str) -> Vec<Note> needs { std.sys.Fs } {
+    let names: Vec<str> = []
+    for e in (try std.sys.Fs.list("$folder/notes")).ok() ?? [] { if e.name.ends_with(".txt") { names.push(e.name[0..e.name.len() - 4].clone()) } }
+    names.sort()
+    names.reverse()
+    let out: Vec<Note> = []
+    for id in names {
+        let .Some(b) = (try asr.read_some(note_path(folder, id), 0, 2048)).ok() else { continue }
+        let end: u64 = 0
+        while end + 1 < b.len() && !(b[end] == '\n' && b[end + 1] == '\n') { end += 1 }
+        if note_of(id, std.text.from_utf8_slice(b[0..end]) ?? "") is .Some(n) { out.push(n) }
+    }
+    out
+}
+
+fn read_words(folder: str, id: str) -> Vec<asr.Word> needs { std.sys.Fs } { words_of(std.sys.Fs.read_text(note_path(folder, id)) ?? "") }
+
+/// Words that belong together on the page, and when they were said.
+struct Para { from: f32, text: str, high: f32 }
+
+/// A new one starts after a sentence, once there is enough in this one or somebody paused.
+fn paras_of(words: [asr.Word]) -> Vec<Para> {
+    let out: Vec<Para> = []
+    let last: f32 = 0.0
+    for w in words {
+        let n = out.len()
+        let fresh = n == 0 || (asr.ends_sentence(out[n - 1].text) && (out[n - 1].text.len() > 90 || w.from - last > 0.8)) || out[n - 1].text.len() > 600
+        if fresh { out.push(Para { from: w.from, text: w.text.clone(), high: 0.0 }) } else {
+            let gap = asr.between(out[n - 1].text)
+            out[n - 1].text.push(gap)
+            out[n - 1].text.push(w.text)
+        }
+        last = w.to
+    }
+    out
+}
+
+/// 140 bars out of any number of loudness values from 0 to 1.
+fn bars_of(loud: [f32], bars: u64) -> str {
+    let top: f32 = 0.02
+    for v in loud { top = std.f32.max(top, v) }
+    let out = ""
+    if loud.len() == 0 { return out }
+    for i in 0..bars {
+        let from = i * loud.len() / bars
+        let to = std.num.max(from + 1, (i + 1) * loud.len() / bars)
+        let most: f32 = 0.0
+        for v in loud[from..to] { most = std.f32.max(most, v) }
+        out.push_byte('a' + ((most / top).sqrt() * 25.0).to_u8())
+    }
+    out
+}
+
+/// 3:07 or 1:03:07
+fn minutes(seconds: f32) -> str {
+    let s = std.f32.max(seconds, 0.0).to_u64()
+    if s >= 3600 { "${s / 3600}:${asr.two(s / 60 % 60)}:${asr.two(s % 60)}" } else { "${s / 60}:${asr.two(s % 60)}" }
+}
+
+fn is_rtl(language: str) -> bool { language == "ar" || language == "fa" || language == "ur" }
+
+test "a note is read as it was written" {
+    let n = Note { id: "x", name: "Talk.mp4", language: "ar", when: "2026-12-30 15:40", seconds: 61.5, took: 900, bars: "abz" }
+    let words = [asr.Word { text: "مرحبا", from: 0.5, to: 1.0 }, asr.Word { text: "Hi.", from: 1.0, to: 1.25 }]
+    let text = n.to_text(words)
+    let .Some(m) = note_of("x", text) else {
+        assert false
+        return
+    }
+    assert m.name == "Talk.mp4" && m.seconds == 61.5 && m.took == 900 && m.bars == "abz"
+    let back = words_of(text)
+    assert back.len() == 2 && back[0].text == "مرحبا" && back[1].to == 1.25
+    assert note_of("x", "something else") is .None
+}
+
+test "times and bars" {
+    assert minutes(187.4) == "3:07" && minutes(3787.0) == "1:03:07"
+    assert bars_of([0.0, 1.0], 4) == "aazz"
+}

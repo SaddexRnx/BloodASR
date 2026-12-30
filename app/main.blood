@@ -1,0 +1,401 @@
+namespace app
+
+/// What the microphone is on for.
+@derive(Copy, Eq) enum Hearing { Nothing, Typing, NewNote }
+
+@derive(Copy, Eq) enum Shown { Notes, Settings }
+
+const VERSION: str = "0.2.0"
+const KEY_NAMES: [str; 3] = ["Ctrl + Win", "Right Ctrl", "F8"]
+const LEVELS: u64 = 16
+/// Keys held for less than this start and stop the microphone, instead of having to stay down.
+const TAP: u64 = 350_000_000
+
+struct State {
+    folder: str
+    notes: Vec<Note>
+    /// The words of the note on screen, and how they are laid out for a page of that width.
+    words: Vec<asr.Word>
+    paras: Vec<Para>
+    paras_width: f32
+    picked: str
+    shown: Shown
+    scroll: f32
+    side_scroll: f32
+
+    language: str
+    /// Whether the language can be used now, how much of it is here, and which ones are on the disk.
+    ready: bool
+    share: Option<f32>
+    here: Vec<bool>
+    keys: u32
+
+    hearing: Hearing
+    /// The microphone is off, but the last words are still being written.
+    ending: bool
+    /// The microphone stays on although the keys are up.
+    hands_free: bool
+    since: u64
+    sure: Vec<asr.Word>
+    open: str
+    levels: Vec<f32>
+
+    /// The recording that is being written down: its name, length, how far, and how loud so far.
+    file: Option<str>
+    file_seconds: f32
+    file_at: f32
+    file_loud: Vec<f32>
+    file_words: Vec<asr.Word>
+
+    /// A line for the person, until something else happens.
+    message: str
+    saving: str
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, System } {
+        if System.start() != 1 { return 0 }
+        let b = Vec.filled(2048, 0u8)
+        let n = System.folder(mut b)
+        let folder = std.sys.Env.var("BLOODASR_FOLDER") ?? "${text_of(b, n).replace("\\", "/")}/BloodASR"
+        let _ = try std.sys.Fs.make_dir_all("$folder/notes")
+        let jobs: std.sync.Channel<Job> = std.sync.Channel.unbounded()
+        let news: std.sync.Channel<News> = std.sync.Channel.unbounded()
+        let signs = Signs { listen: std.sync.Atomic.new(false), stop_file: std.sync.Atomic.new(false), quit: std.sync.Atomic.new(false) }
+        scope {
+            let worker = fork { work(jobs, news, signs, folder) }
+            run(folder, std.os.args(), jobs, news, signs)
+            signs.quit.store(true, .Release)
+            signs.stop_file.store(true, .Release)
+            signs.listen.store(false, .Release)
+            jobs.close()
+            worker.join_ok()
+        }
+        std.sync.Channel.release(move jobs)
+        std.sync.Channel.release(move news)
+    }
+    0
+}
+
+fn settings_path(folder: str) -> str { "$folder/settings.txt" }
+
+fn State.open(folder: str) -> State needs { System, std.sys.Fs } {
+    let s = State {
+        folder: folder.clone(), notes: all_notes(folder), words: [], paras: [], paras_width: 0.0, picked: "", shown: .Notes, scroll: 0.0, side_scroll: 0.0
+        language: "", ready: false, share: .None, here: [], keys: 0
+        hearing: .Nothing, ending: false, hands_free: false, since: 0, sure: [], open: "", levels: Vec.filled(LEVELS, 0.0f32)
+        file: .None, file_seconds: 0.0, file_at: 0.0, file_loud: [], file_words: [], message: "", saving: ""
+    }
+    for line in (std.sys.Fs.read_text(settings_path(folder)) ?? "").split("\n") {
+        if line.starts_with("language=") { s.language = line[9..line.len()].clone() }
+        if line.starts_with("keys=") { s.keys = std.num.min(std.num.parse_u64(line[5..line.len()]) ?? 0, 2).to_u32() }
+    }
+    s.look_for_languages()
+    System.keys(s.keys)
+    s
+}
+
+fn State.save(s: State) needs { std.sys.Fs } { let _ = try std.sys.Fs.write_atomic(settings_path(s.folder), "language=${s.language}\nkeys=${s.keys}\n") }
+
+fn State.look_for_languages(mut s: State) needs { std.sys.Fs } { s.here = [(try std.sys.Fs.stat(model_path(s.folder, l.code))).is_ok() for l in languages()] }
+
+/// The window and everything in it, until the person quits.
+fn run(folder: str, args: Vec<str>, jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, signs: Signs) needs { System, std.sys.Fs } {
+    let s = State.open(folder)
+    let page = Page { canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
+    let pill = Page { canvas: Canvas.new(1, 1, 1.0), spots: [], mouse: (-1.0, -1.0), down: .Nothing }
+    if s.language.len() > 0 { let _ = jobs.send(.Use { language: s.language.clone() }) }
+    let visible = !(args.len() > 0 && args[0] == "--quiet")
+    if visible { System.show(MAIN, 1) }
+    let waiting: Option<str> = if visible && args.len() > 0 { .Some(args[0].clone()) } else { .None }
+    let stale = true
+    while true {
+        let e = Event {}
+        // While somebody speaks, the bars move 25 times a second. Otherwise the app sleeps until something happens.
+        let some = System.next(mut e, if s.hearing == Hearing.Nothing { 4294967295 } else { 40 })
+        if some == 1 {
+            stale = true
+            if e.kind == SHOWN && e.window == MAIN { visible = e.x == 1 }
+            if e.kind == 1 { visible = false }
+            if e.kind == HELD { s.keys_down(jobs, signs) }
+            if e.kind == LET_GO { s.keys_up(signs) }
+            if e.kind == SPOILED { s.forget(signs) }
+            if e.kind == TRAY {
+                if e.key == 3 { break }
+                System.show(MAIN, 1)
+                if e.key == 2 { s.speak(jobs, signs, .NewNote) }
+            }
+            if e.kind == DROPPED || e.kind == CHOSEN { s.write_file(last_path(), jobs, signs) }
+            if e.kind == SAVE_TO { s.save_subtitles(last_path()) }
+            if e.kind == KEY && e.key == 0x1b && s.hearing == Hearing.NewNote { s.stop(signs) }
+            if e.kind == KEY && e.key == 0x43 && e.x == 1 { System.copy(asr.as_text(s.words)) }
+            if e.kind == WHEEL {
+                let by = e.y.to_f32() * 0.6
+                if page.mouse.0 < SIDE { s.side_scroll -= by } else { s.scroll -= by }
+            }
+            if e.kind >= MOVED && e.kind <= RELEASED || e.kind == LEFT {
+                let act = if e.window == PILL { mouse(mut pill, e) } else { mouse(mut page, e) }
+                s.act(act, jobs, signs)
+            }
+        }
+        while true {
+            let .Some(n) = news.try_recv().ok() else { break }
+            s.hear(move n, signs)
+            stale = true
+        }
+        if s.ready && s.file.is_none() && waiting.is_some() {
+            if move waiting is .Some(path) { s.write_file(path, jobs, signs) }
+            waiting = .None
+        }
+        if s.hearing != Hearing.Nothing {
+            for i in 1..LEVELS { s.levels[i - 1] = s.levels[i] }
+            s.levels[LEVELS - 1] = if s.ending { 0.0 } else { System.mic_level() }
+            if s.hearing == Hearing.Typing { draw_pill(s, mut pill) }
+        }
+        if visible && (stale || s.hearing == Hearing.NewNote) { draw(mut s, mut page) }
+        stale = false
+        // The picture of a hidden window is not kept.
+        if !visible && page.canvas.w > 1 { page.canvas = Canvas.new(1, 1, 1.0) }
+    }
+    System.quit()
+}
+
+/// Follows the mouse. A click counts if it begins and ends on the same thing.
+fn mouse(mut p: Page, e: Event) -> Act {
+    let at = (e.x.to_f32() / p.canvas.scale, e.y.to_f32() / p.canvas.scale)
+    p.mouse = if e.kind == LEFT { (-1.0, -1.0) } else { at }
+    if e.kind == PRESSED { p.down = p.act_at(at.0, at.1) }
+    if e.kind != RELEASED { return .Nothing }
+    let act = p.act_at(at.0, at.1)
+    let same = act == p.down
+    p.down = .Nothing
+    if same { act } else { .Nothing }
+}
+
+fn State.act(mut s: State, act: Act, jobs: std.sync.Channel<Job>, signs: Signs) needs { System, std.sys.Fs } {
+    match act {
+        .Nothing => ()
+        .Speak => s.speak(jobs, signs, .NewNote)
+        .Stop => s.stop(signs)
+        .StopFile => signs.stop_file.store(true, .Release)
+        .Open => System.ask_open()
+        .Pick { note } => {
+            s.shown = .Notes
+            if note < s.notes.len() { s.pick(s.notes[note].id.clone()) }
+        }
+        .Copy => {
+            System.copy(asr.as_text(s.words))
+            s.message = "Copied"
+        }
+        .Save => {
+            for n in s.notes { if n.id == s.picked { System.ask_save("${without_ending(n.name)}.srt") } }
+        }
+        .Delete => {
+            let _ = try std.sys.Fs.remove(note_path(s.folder, s.picked))
+            let gone = s.picked.clone()
+            s.notes.retain { n => n.id != gone }
+            s.pick("")
+        }
+        .Settings => {
+            s.shown = if s.shown == Shown.Settings { .Notes } else { .Settings }
+            s.look_for_languages()
+            s.scroll = 0.0
+        }
+        .Language { at } => {
+            if s.share.is_some() || s.hearing != Hearing.Nothing || s.file.is_some() { return }
+            s.language = languages()[at].code.clone()
+            s.ready = false
+            s.message = ""
+            s.save()
+            let _ = jobs.send(.Use { language: s.language.clone() })
+        }
+        .Keys { choice } => {
+            s.keys = choice
+            System.keys(choice)
+            s.save()
+        }
+        .AtLogin => System.at_login(1 - System.is_at_login())
+        .Small => System.command(0)
+        .Big => System.command(1)
+        .Hide => System.command(2)
+    }
+}
+
+/// "Talk.mp4" without ".mp4", and without letters a file name cannot have.
+fn without_ending(name: str) -> str {
+    let out = if (try name.rfind(".")).ok() is .Some(at) { if name.len() - at <= 5 && at > 0 { name[0..at].clone() } else { name.clone() } } else { name.clone() }
+    for bad in ["\\", "/", ":", "*", "?", "\"", "<", ">", "|"] { out = out.replace(bad, "") }
+    out[0..std.text.floor_char_boundary(out, std.num.min(out.len(), 100))].trim().clone()
+}
+
+fn State.pick(mut s: State, id: str) needs { std.sys.Fs } {
+    s.words = if id.len() > 0 { read_words(s.folder, id) } else { [] }
+    s.picked = id.clone()
+    s.paras_width = 0.0
+    s.scroll = 0.0
+    s.message = ""
+}
+
+fn State.keys_down(mut s: State, jobs: std.sync.Channel<Job>, signs: Signs) needs { System } {
+    if s.hearing == Hearing.Nothing { s.speak(jobs, signs, .Typing) } else { if s.hands_free { s.stop(signs) } }
+}
+
+fn State.keys_up(mut s: State, signs: Signs) needs { System } {
+    if s.hearing != Hearing.Typing || s.ending { return }
+    if !s.hands_free && std.perf.now_ns() - s.since < TAP { s.hands_free = true } else { s.stop(signs) }
+}
+
+fn State.speak(mut s: State, jobs: std.sync.Channel<Job>, signs: Signs, what: Hearing) needs { System } {
+    if s.hearing != Hearing.Nothing { return }
+    s.message = ""
+    if !s.ready {
+        s.message = if s.language.len() == 0 { "Choose your language first." } else { "The language is still being prepared." }
+        System.show(MAIN, 1)
+        return
+    }
+    let mic = System.mic_open()
+    if mic != 1 {
+        s.message = if mic == 0 { "No microphone was found." } else { "Windows does not let the app use the microphone. See Privacy, Microphone in the settings of Windows." }
+        System.show(MAIN, 1)
+        return
+    }
+    s.hearing = what
+    s.ending = false
+    s.hands_free = what == Hearing.NewNote
+    s.since = std.perf.now_ns()
+    s.sure = []
+    s.open = ""
+    for i in 0..LEVELS { s.levels[i] = 0.0 }
+    signs.listen.store(true, .Release)
+    // While a recording is written down, the worker sees the sign between two stretches.
+    if s.file.is_none() { let _ = jobs.send(.Listen) }
+    if what == Hearing.Typing { System.show(PILL, 1) } else { s.shown = .Notes }
+}
+
+fn State.stop(mut s: State, signs: Signs) needs { System } {
+    if s.hearing == Hearing.Nothing || s.ending { return }
+    s.ending = true
+    System.mic_close()
+    signs.listen.store(false, .Release)
+}
+
+/// The keys turned out to be a shortcut for something else.
+fn State.forget(mut s: State, signs: Signs) needs { System } {
+    if s.hearing != Hearing.Typing || s.hands_free { return }
+    s.stop(signs)
+    s.since = 0
+}
+
+fn State.write_file(mut s: State, path: str, jobs: std.sync.Channel<Job>, signs: Signs) needs { System } {
+    if path.len() == 0 || s.file.is_some() || s.hearing != Hearing.Nothing { return }
+    if !s.ready {
+        s.message = "Choose your language first."
+        return
+    }
+    let parts = path.replace("\\", "/").split("/")
+    s.file = .Some(parts[parts.len() - 1].clone())
+    s.file_seconds = 0.0
+    s.file_at = 0.0
+    s.file_loud = []
+    s.file_words = []
+    s.paras_width = 0.0
+    s.scroll = 0.0
+    s.shown = .Notes
+    s.picked = ""
+    s.message = ""
+    signs.stop_file.store(false, .Release)
+    let _ = jobs.send(.Write { path: path.clone() })
+}
+
+fn State.save_subtitles(mut s: State, path: str) needs { std.sys.Fs } {
+    if path.len() == 0 { return }
+    s.message = if (try std.sys.Fs.write(path, std.bytes.of_str(asr.subtitles(s.words)))).is_ok() { "Saved" } else { "The file could not be saved." }
+}
+
+fn now() -> (str, str) needs { System } {
+    let t = [0u32; 6]
+    System.time(mut t)
+    let p = [asr.two(v.to_u64()) for v in t]
+    ("${p[0]}-${p[1]}-${p[2]} ${p[3]}:${p[4]}", "${p[0]}${p[1]}${p[2]}-${p[3]}${p[4]}${p[5]}")
+}
+
+/// Keeps what was written, and shows it unless something else is on screen.
+fn State.keep(mut s: State, name: str, seconds: f32, took: u64, loud: [f32], move words: Vec<asr.Word>, show: bool) needs { System, std.sys.Fs } {
+    let (when, id) = now()
+    for n in s.notes { if n.id == id { id.push("b") } }
+    let n = Note { id: id.clone(), name: name.clone(), language: s.language.clone(), when, seconds, took, bars: bars_of(loud, 132) }
+    let kept = (try std.sys.Fs.write_atomic(note_path(s.folder, id), n.to_text(words))).is_ok()
+    let _ = try s.notes.insert(0, n)
+    if show { s.pick(id) }
+    if !kept { s.message = "The text could not be saved. Is the disk full?" }
+}
+
+/// The first words of a text, as its name.
+fn name_of(words: [asr.Word]) -> str {
+    let out = ""
+    for w in words {
+        if out.len() + w.text.len() > 60 { break }
+        if out.len() > 0 { out.push(" ") }
+        out.push(w.text)
+    }
+    if out.len() == 0 { "Nothing was said" } else { out }
+}
+
+/// Takes in what the worker says.
+fn State.hear(mut s: State, move n: News, signs: Signs) needs { System, std.sys.Fs } {
+    match move n {
+        .Fetching { share } => s.share = .Some(share)
+        .Ready { language } => {
+            s.share = .None
+            if language == s.language { s.ready = true }
+            s.look_for_languages()
+        }
+        .Heard { words, open } => {
+            for w in move words { s.sure.push(w) }
+            s.open = open
+        }
+        .Said { seconds, loud } => {
+            let (what, dropped) = (s.hearing, s.since == 0)
+            s.hearing = .Nothing
+            s.ending = false
+            s.open = ""
+            let words = std.mem.replace(mut s.sure, [])
+            if what == Hearing.Typing { System.show(PILL, 0) }
+            if dropped || words.len() == 0 {
+                if what == Hearing.NewNote { s.message = "Nothing was heard." }
+                return
+            }
+            if what == Hearing.Typing { System.type_in("${asr.as_text(words)} ") }
+            s.keep(name_of(words), seconds, 0, loud, move words, what == Hearing.NewNote || (s.picked.len() == 0 && s.file.is_none()))
+        }
+        .Opened { seconds } => s.file_seconds = seconds
+        .Part { words, loud, at } => {
+            for w in move words { s.file_words.push(w) }
+            for v in loud { s.file_loud.push(v) }
+            s.file_at = at
+            s.paras_width = 0.0
+        }
+        .Written { seconds, took, whole } => {
+            let name = (s.file ?? "").clone()
+            s.file = .None
+            let (words, loud) = (std.mem.replace(mut s.file_words, []), std.mem.replace(mut s.file_loud, []))
+            if words.len() > 0 { s.keep(name, seconds, took, loud, move words, true) } else { s.pick("") }
+            if !whole { s.message = if words_none(s) { "Stopped" } else { "Stopped before the end" } } else { if words_none(s) { s.message = "Nobody speaks in this recording." } }
+            signs.stop_file.store(false, .Release)
+        }
+        .Trouble { why } => {
+            s.message = why
+            s.share = .None
+            s.file = .None
+            if s.hearing != Hearing.Nothing {
+                System.mic_close()
+                System.show(PILL, 0)
+                s.hearing = .Nothing
+                s.ending = false
+            }
+            signs.listen.store(false, .Release)
+        }
+    }
+}
+
+fn words_none(s: State) -> bool { s.words.len() == 0 }

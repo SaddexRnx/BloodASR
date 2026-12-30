@@ -1,0 +1,95 @@
+namespace app
+
+const RED: u32 = 0xffd4142f
+const DARK_RED: u32 = 0xffb10f26
+const LIGHT_RED: u32 = 0xffff4356
+const INK: u32 = 0xff15181c
+const SOFT: u32 = 0xff57606a
+const FAINT: u32 = 0xffc6cdd3
+const LINE: u32 = 0xffdfe3e6
+const PALE: u32 = 0xfff5f6f7
+const PICKED: u32 = 0xffe4e8eb
+const WHITE: u32 = 0xffffffff
+
+const BAR: f32 = 46.0
+const SIDE: f32 = 236.0
+
+/// What a click does.
+@derive(Copy, Eq)
+enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Settings, Language { at: u64 }, Keys { choice: u32 }, AtLogin, Small, Big, Hide, Stop, StopFile }
+
+/// A place that can be clicked.
+struct Spot { x: f32, y: f32, w: f32, h: f32, act: Act }
+
+/// A window while it is drawn: the picture, where the mouse is, and what can be clicked.
+struct Page { canvas: Canvas, spots: Vec<Spot>, mouse: (f32, f32), down: Act }
+
+fn Page.over(p: Page, x: f32, y: f32, w: f32, h: f32) -> bool { p.mouse.0 >= x && p.mouse.0 < x + w && p.mouse.1 >= y && p.mouse.1 < y + h }
+
+fn Page.spot(mut p: Page, x: f32, y: f32, w: f32, h: f32, act: Act) -> bool {
+    p.spots.push(Spot { x, y, w, h, act })
+    p.over(x, y, w, h)
+}
+
+fn Page.act_at(p: Page, x: f32, y: f32) -> Act {
+    let found = Act.Nothing
+    for s in p.spots { if x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h { found = s.act } }
+    found
+}
+
+/// How a button looks.
+enum Coat { Red, Framed, Dark }
+
+fn Page.button(mut p: Page, x: f32, y: f32, w: f32, h: f32, text: str, coat: Coat, act: Act) needs { System } {
+    let on = p.spot(x, y, w, h, act)
+    let color = match coat { .Red => WHITE, .Framed => INK, .Dark => INK }
+    match coat {
+        .Red => p.canvas.fill(x, y, w, h, 8.0, if on { DARK_RED } else { RED })
+        .Framed => p.canvas.framed(x, y, w, h, 8.0, if on { PALE } else { WHITE }, 0xffcfd5da)
+        .Dark => p.canvas.fill(x, y, w, h, h / 2.0, if on { PICKED } else { WHITE })
+    }
+    p.canvas.write(x, y + (h - 23.0) / 2.0, w, text, Ink { size: 15.0, bold: !(coat is .Framed), color, middle: true, one_line: true })
+}
+
+fn Page.width_of(p: Page, text: str, size: f32, bold: bool) -> f32 needs { System } { p.canvas.measure(4000.0, text, Ink { size, bold }).0 }
+
+/// The mark: three sound bars that become three lines of text. `h` is its height.
+fn Page.mark(mut p: Page, x: f32, y: f32, h: f32, red: u32, ink: u32) {
+    let u = h / 68.0
+    for (dx, dy, bh) in [(0.0f32, 18.0f32, 32.0f32), (17.0, 0.0, 68.0), (34.0, 11.0, 46.0)] { p.canvas.fill(x + dx * u, y + dy * u, 11.0 * u, bh * u, 5.5 * u, red) }
+    for (dy, bw) in [(11.0f32, 56.0f32), (28.5, 41.0), (46.0, 50.0)] { p.canvas.fill(x + 55.0 * u, y + dy * u, bw * u, 11.0 * u, 5.5 * u, ink) }
+}
+
+/// The three buttons at the top right, as every Windows program has them.
+fn Page.corner(mut p: Page, width: f32) needs { System } {
+    for (i, act) in [(3.0f32, Act.Small), (2.0, .Big), (1.0, .Hide)] {
+        let x = width - i * 46.0
+        let on = p.spot(x, 0.0, 46.0, 34.0, act)
+        let close = act == Act.Hide
+        if on { p.canvas.fill(x, 0.0, 46.0, 34.0, 0.0, if close { 0xffc42b1c } else { PICKED }) }
+        let color = if on && close { WHITE } else { INK }
+        let (cx, cy) = (x + 23.0, 17.0f32)
+        match act {
+            .Small => p.canvas.fill(cx - 5.0, cy, 10.0, 1.0, 0.0, color)
+            .Big => {
+                let back = if on { PICKED } else { WHITE }
+                p.canvas.framed(cx - 5.0, cy - 5.0, 10.0, 10.0, if System.zoomed() == 1 { 3.0 } else { 1.0 }, back, color)
+            }
+            _ => {
+                p.canvas.stroke(cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0, 1.1, color)
+                p.canvas.stroke(cx - 5.0, cy + 5.0, cx + 5.0, cy - 5.0, 1.1, color)
+            }
+        }
+    }
+}
+
+/// Bars for how loud a recording is. Those before `share` are red.
+fn Page.bars(mut p: Page, x: f32, y: f32, w: f32, h: f32, bars: str, share: f32) {
+    let n = bars.len()
+    if n == 0 { return }
+    let step = w / n.to_f32()
+    for i in 0..n {
+        let tall = 5.0 + (bars.byte(i) - 'a').to_f32() / 25.0 * (h - 5.0)
+        p.canvas.fill(x + i.to_f32() * step, y + (h - tall) / 2.0, std.f32.min(2.6, step * 0.6), tall, 1.3, if (i.to_f32() + 0.5) / n.to_f32() < share { RED } else { FAINT })
+    }
+}

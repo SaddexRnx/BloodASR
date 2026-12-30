@@ -1,0 +1,251 @@
+namespace app
+
+/// Draws the whole window.
+fn draw(mut s: State, mut p: Page) needs { System } {
+    let (w, h, scale) = (0i32, 0i32, 1.0f32)
+    System.size(MAIN, mut w, mut h, mut scale)
+    if w < 10 || h < 10 { return }
+    if w != p.canvas.w || h != p.canvas.h || scale != p.canvas.scale { p.canvas = Canvas.new(w, h, scale) }
+    let (wide, high) = (w.to_f32() / scale, h.to_f32() / scale)
+    p.spots.clear()
+    p.canvas.everywhere()
+    p.canvas.fill(0.0, 0.0, wide, high, 0.0, WHITE)
+    draw_side(mut s, mut p, high)
+    let (x, room) = (SIDE + 38.0, wide - SIDE - 76.0)
+    if s.hearing == Hearing.NewNote { draw_speaking(s, mut p, x, room, high) } else {
+        if s.shown == Shown.Settings || s.language.len() == 0 || (!s.ready && s.share.is_some() && s.picked.len() == 0) { draw_settings(mut s, mut p, x, room, high) } else {
+            if s.file.is_some() || s.picked.len() > 0 { draw_note(mut s, mut p, x, room, high) } else { draw_empty(s, mut p, x, room, high) }
+        }
+    }
+    p.corner(wide)
+    System.present(MAIN, p.canvas.pixels, w, h)
+}
+
+fn draw_side(mut s: State, mut p: Page, high: f32) needs { System } {
+    p.canvas.fill(0.0, 0.0, SIDE, high, 0.0, PALE)
+    p.canvas.fill(SIDE - 1.0, 0.0, 1.0, high, 0.0, LINE)
+    p.mark(18.0, 16.0, 15.0, RED, INK)
+    p.canvas.write(52.0, 12.0, 160.0, "BloodASR", Ink { size: 15.0, bold: true })
+    if s.hearing == Hearing.NewNote { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Stop", .Red, .Stop) } else { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Speak", .Red, .Speak) }
+    p.button(12.0, 100.0, SIDE - 25.0, 40.0, "Open a file", .Framed, .Open)
+
+    let (top, bottom) = (154.0f32, high - 52.0)
+    p.canvas.only(top, bottom)
+    let today = now().0[0..10].clone()
+    let y = top - s.side_scroll
+    let day = ""
+    for i in 0..s.notes.len() {
+        let n = s.notes[i]
+        if n.when.len() < 10 { continue }
+        if n.when[0..10] != day {
+            day = n.when[0..10].clone()
+            p.canvas.write(24.0, y + 4.0, SIDE - 40.0, if day == today { "Today" } else { day.clone() }, Ink { size: 13.0, color: SOFT })
+            y += 28.0
+        }
+        if y > top - 60.0 && y < bottom {
+            let on = n.id == s.picked && s.shown == Shown.Notes
+            let from = std.f32.max(y, top)
+            let over = p.spot(12.0, from, SIDE - 25.0, std.f32.min(y + 54.0, bottom) - from, .Pick { note: i })
+            if on || over { p.canvas.fill(12.0, y, SIDE - 25.0, 54.0, 8.0, if on { PICKED } else { 0xffeceff1 }) }
+            p.canvas.write(24.0, y + 5.0, SIDE - 50.0, n.name, Ink { bold: on, one_line: true, rtl: is_rtl(n.language) && n.took == 0 })
+            p.canvas.write(24.0, y + 28.0, SIDE - 50.0, "${minutes(n.seconds)}, ${language_name(n.language)}", Ink { size: 13.0, color: SOFT, one_line: true })
+        }
+        y += 57.0
+    }
+    s.side_scroll = std.f32.clamp(s.side_scroll, 0.0, std.f32.max(0.0, y + s.side_scroll - top - (bottom - top)))
+    p.canvas.everywhere()
+
+    let on = p.spot(12.0, high - 46.0, SIDE - 25.0, 36.0, .Settings)
+    if on || s.shown == Shown.Settings { p.canvas.fill(12.0, high - 46.0, SIDE - 25.0, 36.0, 8.0, PICKED) }
+    p.canvas.write(24.0, high - 40.0, 120.0, "Settings", Ink {})
+    if s.language.len() > 0 { p.canvas.write(110.0, high - 39.0, SIDE - 136.0, language_name(s.language), Ink { size: 13.0, color: SOFT, rtl: true, one_line: true }) }
+}
+
+fn language_name(code: str) -> str {
+    for l in languages() { if l.code == code { return l.name.clone() } }
+    ""
+}
+
+/// The page when there is nothing to show.
+fn draw_empty(s: State, mut p: Page, x: f32, room: f32, high: f32) needs { System } {
+    let y = high / 2.0 - 90.0
+    if !s.ready {
+        p.canvas.write(x, y, room, "Getting ready", Ink { size: 30.0, bold: true, middle: true })
+        p.canvas.write(x, y + 60.0, room, s.message, Ink { size: 16.0, color: SOFT, middle: true })
+        return
+    }
+    p.canvas.write(x, y, room, "Hold ${KEY_NAMES[s.keys.to_u64()]} and speak", Ink { size: 30.0, bold: true, middle: true })
+    p.canvas.write(x + room * 0.1, y + 60.0, room * 0.8, "Let go, and the words are written in the program in front. Or drop a recording or a video here.", Ink { size: 16.0, color: SOFT, middle: true })
+    if s.message.len() > 0 { p.canvas.write(x, y + 130.0, room, s.message, Ink { size: 15.0, color: RED, middle: true }) }
+}
+
+/// While somebody speaks into the window: large words, the open ones grey.
+fn draw_speaking(s: State, mut p: Page, x: f32, room: f32, high: f32) needs { System } {
+    let sure = asr.as_text(s.sure)
+    let gap = if sure.len() > 0 && s.open.len() > 0 { asr.between(sure) } else { "" }
+    let text = "$sure$gap${s.open}"
+    let ink = Ink { size: 26.0, soft: 0xff737c85, soft_from: sure.len().to_u32(), rtl: is_rtl(s.language) }
+    let (top, bottom) = (74.0f32, high - 110.0)
+    if text.len() == 0 { p.canvas.write(x, top, room, if s.ending { "One moment" } else { "Speak now" }, Ink { size: 26.0, color: SOFT }) } else {
+        let (_, tall) = p.canvas.measure(room, text, ink)
+        p.canvas.only(top, bottom)
+        p.canvas.write(x, std.f32.min(top, bottom - tall), room, text, ink)
+        p.canvas.everywhere()
+    }
+    draw_levels(s, mut p, x + room / 2.0 - 48.0, high - 62.0, RED)
+}
+
+fn draw_levels(s: State, mut p: Page, x: f32, middle: f32, color: u32) {
+    for i in 0..LEVELS {
+        let tall = 4.0 + std.f32.min(1.0, s.levels[i].sqrt() * 2.2) * 30.0
+        p.canvas.fill(x + i.to_f32() * 6.0, middle - tall / 2.0, 3.4, tall, 1.7, color)
+    }
+}
+
+/// A recording and its text.
+fn draw_note(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs { System } {
+    let busy = s.file.is_some()
+    let (name, bars, share, below, language) = if busy {
+        let known = s.file_seconds > 0.0
+        let part = if known { std.f32.min(1.0, s.file_at / s.file_seconds) } else { 1.0 }
+        let n = std.f32.max(1.0, part * 132.0).to_u64()
+        let made = bars_of(s.file_loud, n)
+        while made.len() < 132 { made.push("a") }
+        ((s.file ?? "").clone(), made, part, if known { "${minutes(s.file_at)} of ${minutes(s.file_seconds)}" } else { "Reading the recording" }, s.language.clone())
+    } else {
+        let .Some(n) = s.notes.find { n => n.id == s.picked } else { return }
+        let took = if n.took > 0 { "${minutes(n.seconds)}, written in ${(n.took.to_f64() / 100.0).round() / 10.0} seconds" } else { "${minutes(n.seconds)}, spoken at ${n.when[11..n.when.len()]}" }
+        (n.name.clone(), n.bars.clone(), 1.0f32, took, n.language.clone())
+    }
+    let rtl = is_rtl(language)
+    p.canvas.write(x, 52.0, room - (if busy { 90.0 } else { 220.0 }), name, Ink { size: 24.0, bold: true, one_line: true })
+    if busy { p.button(x + room - 76.0, 54.0, 76.0, 36.0, "Stop", .Framed, .StopFile) } else {
+        p.button(x + room - 190.0, 54.0, 76.0, 36.0, "Copy", .Framed, .Copy)
+        p.button(x + room - 106.0, 54.0, 106.0, 36.0, "Subtitles", .Framed, .Save)
+    }
+    p.bars(x, 108.0, room, 76.0, bars, share)
+
+    let (top, bottom) = (204.0f32, high - 52.0)
+    let wide = std.f32.min(room - 58.0, 760.0)
+    if s.paras_width != wide {
+        s.paras = paras_of(if busy { s.file_words } else { s.words })
+        for q in mut s.paras { q.high = p.canvas.measure(wide, q.text, Ink { size: 17.0, rtl }).1 }
+        s.paras_width = wide
+    }
+    let all: f32 = 0.0
+    for q in s.paras { all += q.high + 14.0 }
+    let most = std.f32.max(0.0, all - (bottom - top))
+    s.scroll = if busy { most } else { std.f32.clamp(s.scroll, 0.0, most) }
+    p.canvas.only(top, bottom)
+    let y = top - s.scroll
+    for q in s.paras {
+        if y + q.high > top && y < bottom {
+            p.canvas.write(x, y + 4.0, 56.0, minutes(q.from), Ink { size: 13.0, color: SOFT })
+            p.canvas.write(x + 58.0, y, wide, q.text, Ink { size: 17.0, rtl })
+        }
+        y += q.high + 14.0
+    }
+    if s.paras.len() == 0 && busy { p.canvas.write(x, top, room, "Listening to the recording", Ink { size: 17.0, color: SOFT }) }
+    p.canvas.everywhere()
+    if most > 0.0 {
+        let track = bottom - top
+        let thumb = std.f32.max(30.0, track * track / all)
+        p.canvas.fill(x + room + 22.0, top + (track - thumb) * s.scroll / most, 5.0, thumb, 2.5, FAINT)
+    }
+    p.canvas.fill(SIDE, high - 52.0, room + 76.0, 1.0, 0.0, LINE)
+    p.canvas.write(x, high - 38.0, room - 90.0, if s.message.len() > 0 { s.message.clone() } else { below }, Ink { size: 14.0, color: SOFT, one_line: true })
+    if !busy { p.button(x + room - 70.0, high - 44.0, 70.0, 34.0, "Delete", .Framed, .Delete) }
+}
+
+/// Languages, keys, and whether the app starts with Windows. Also the first page a new person sees.
+fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs { System } {
+    let first = s.language.len() == 0 || !s.ready && s.share.is_some()
+    let top = 50.0f32
+    p.canvas.only(top, high)
+    let y = top - s.scroll
+    p.canvas.write(x, y, room, if first { "Which language do you speak?" } else { "Settings" }, Ink { size: 26.0, bold: true })
+    y += 46.0
+    let all = languages()
+    let about = if s.share is .Some(part) { if part >= 1.0 { "Preparing ${language_name(s.language)}" } else { "Getting ${language_name(s.language)}: ${(part * 100.0).to_u64()}%" } } else {
+        if s.message.len() > 0 { s.message.clone() } else { "Each language is fetched once, about 30 MB. After that no internet is needed." }
+    }
+    p.canvas.write(x, y, room, about, Ink { size: 15.0, color: if s.message.len() > 0 && s.share.is_none() { RED } else { SOFT } })
+    y += 30.0
+    p.canvas.fill(x, y, room, 4.0, 2.0, if s.share.is_some() { LINE } else { WHITE })
+    if s.share is .Some(part) { p.canvas.fill(x, y, std.f32.max(4.0, room * part), 4.0, 2.0, RED) }
+    y += 18.0
+    let col = room / 3.0
+    for i in 0..all.len() {
+        let l = all[i]
+        let (cx, cy) = (x + (i % 3).to_f32() * col, y + (i / 3).to_f32() * 40.0)
+        let on = l.code == s.language
+        let over = p.spot(cx, cy, col - 8.0, 36.0, .Language { at: i })
+        if on { p.canvas.fill(cx, cy, col - 8.0, 36.0, 8.0, RED) } else { if over { p.canvas.fill(cx, cy, col - 8.0, 36.0, 8.0, PALE) } }
+        p.canvas.write(cx + 12.0, cy + 6.0, col - 60.0, l.own, Ink { size: 15.0, bold: on, color: if on { WHITE } else { INK }, one_line: true })
+        if s.here.len() > i && s.here[i] && !on { p.canvas.fill(cx + col - 26.0, cy + 15.0, 6.0, 6.0, 3.0, FAINT) }
+    }
+    y += 8.0 * 40.0 + 22.0
+    if !first {
+        p.canvas.write(x, y, room, "Hold these keys and speak", Ink { bold: true })
+        y += 32.0
+        let kx = x
+        for i in 0..KEY_NAMES.len() {
+            let on = i.to_u32() == s.keys
+            let w = p.width_of(KEY_NAMES[i], 15.0, true) + 34.0
+            p.button(kx, y, w, 36.0, KEY_NAMES[i], if on { .Red } else { .Framed }, .Keys { choice: i.to_u32() })
+            kx += w + 8.0
+        }
+        y += 44.0
+        p.canvas.write(x, y, room, "A short press keeps listening until you press again.", Ink { size: 14.0, color: SOFT })
+        y += 40.0
+        let on = System.is_at_login() == 1
+        let _ = p.spot(x, y, 300.0, 30.0, .AtLogin)
+        p.canvas.fill(x, y + 2.0, 42.0, 24.0, 12.0, if on { RED } else { FAINT })
+        p.canvas.fill(if on { x + 21.0 } else { x + 3.0 }, y + 5.0, 18.0, 18.0, 9.0, WHITE)
+        p.canvas.write(x + 56.0, y + 2.0, room, "Start with Windows", Ink {})
+        y += 48.0
+        p.canvas.write(x, y, room, "Version $VERSION, build ${System.build()}, using ${System.memory() / 1048576} MB of memory", Ink { size: 13.0, color: SOFT })
+        y += 40.0
+    }
+    s.scroll = std.f32.clamp(s.scroll, 0.0, std.f32.max(0.0, y + s.scroll - high))
+    p.canvas.everywhere()
+}
+
+/// The small dark bar at the bottom of the screen while somebody speaks into another program.
+fn draw_pill(s: State, mut p: Page) needs { System } {
+    let (w, h, scale) = (0i32, 0i32, 1.0f32)
+    System.size(PILL, mut w, mut h, mut scale)
+    if w < 10 || h < 10 { return }
+    if w != p.canvas.w || h != p.canvas.h || scale != p.canvas.scale { p.canvas = Canvas.new(w, h, scale) }
+    for v in mut p.canvas.pixels { v = 0 }
+    p.spots.clear()
+    let sure = asr.as_text(s.sure)
+    let gap = if sure.len() > 0 && s.open.len() > 0 { asr.between(sure) } else { "" }
+    let rtl = is_rtl(s.language)
+    let (text, certain) = ("$sure$gap${s.open}", sure.len())
+    let ink = Ink { size: 16.0, color: 0xfff4f5f6, soft: 0xffa3abb3, rtl, one_line: true }
+    let quiet = text.len() == 0
+    if quiet {
+        text = if s.ending { "One moment" } else { "Listening" }
+        ink.rtl = false
+    }
+    // Only the last words fit.
+    let long = p.canvas.measure(4000.0, text, ink).0
+    let room = if s.hands_free && !s.ending { 304.0f32 } else { 340.0 }
+    while long > room {
+        let .Some(cut) = (try text.find(" ")).ok() else { break }
+        text = text[cut + 1..text.len()].clone()
+        certain = certain.saturating_sub(cut + 1)
+        long = p.canvas.measure(4000.0, text, ink).0
+    }
+    let button = s.hands_free && !s.ending
+    // The bar keeps its width while the text grows, so the button stays under the mouse.
+    let wide = 138.0 + 342.0 + (if button { 74.0 } else { 26.0 })
+    let x = (w.to_f32() / scale - wide) / 2.0
+    for i in 0..10 { p.canvas.fill(x - i.to_f32(), 18.0 - i.to_f32() * 0.5, wide + 2.0 * i.to_f32(), 60.0 + 2.0 * i.to_f32(), 30.0 + i.to_f32(), 0x08101214) }
+    p.canvas.fill(x, 16.0, wide, 60.0, 30.0, INK)
+    draw_levels(s, mut p, x + 24.0, 46.0, LIGHT_RED)
+    p.canvas.write(x + 138.0, 34.0, room, text, Ink { soft_from: if quiet { 0 } else { certain.to_u32() }, ..ink })
+    if button { p.button(x + wide - 92.0, 24.0, 82.0, 44.0, "Done", .Dark, .Stop) }
+    System.present(PILL, p.canvas.pixels, w, h)
+}

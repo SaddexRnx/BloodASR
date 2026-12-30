@@ -1,0 +1,114 @@
+namespace app
+
+/// A picture the size of a window. Places and sizes are in points: 96 of them are one inch, on every screen.
+struct Canvas { pixels: Vec<u32>, w: i32, h: i32, scale: f32, top: f32, bottom: f32 }
+
+fn Canvas.new(w: i32, h: i32, scale: f32) -> Canvas {
+    Canvas { pixels: Vec.filled((w.to_i64() * h.to_i64()).to_u64(), 0u32), w, h, scale, top: 0.0, bottom: h.to_f32() / scale }
+}
+
+/// Only what lies between two heights is drawn from now on.
+fn Canvas.only(mut c: Canvas, top: f32, bottom: f32) {
+    c.top = top
+    c.bottom = bottom
+}
+
+fn Canvas.everywhere(mut c: Canvas) { c.only(0.0, c.h.to_f32() / c.scale) }
+
+/// `color` with strength `a` (0 to 255) over what is there.
+fn over(under: u32, color: u32, a: u32) -> u32 {
+    let out: u32 = 0
+    for s in [0u32, 8, 16, 24] {
+        let c = if s == 24 { 255 } else { (color >> s) & 255 }
+        out = out | (((c * a + ((under >> s) & 255) * (255 - a) + 127) / 255) << s)
+    }
+    out
+}
+
+fn one_if(b: bool) -> u32 { if b { 1 } else { 0 } }
+
+fn whole(x: f32, most: i32) -> i32 { std.num.clamp(x.to_i32(), 0, most) }
+
+/// A rectangle with round corners. The top 8 bits of `color` say how strong it is.
+fn Canvas.fill(mut c: Canvas, x: f32, y: f32, w: f32, h: f32, radius: f32, color: u32) {
+    let s = c.scale
+    let (x0, y0, x1, y1) = (x * s, y * s, (x + w) * s, (y + h) * s)
+    let r = std.f32.min(radius * s, std.f32.min(x1 - x0, y1 - y0) / 2.0)
+    let strong = color >> 24
+    let (from, to) = (whole(std.f32.max(y0, c.top * s).floor(), c.h), whole(std.f32.min(y1, c.bottom * s).ceil(), c.h))
+    let (left, right) = (whole(x0.floor(), c.w), whole(x1.ceil(), c.w))
+    for j in from..to {
+        let py = j.to_f32() + 0.5
+        let dy = std.f32.max(y0 + r - py, py - (y1 - r))
+        let row = (j.to_i64() * c.w.to_i64()).to_u64()
+        for i in left..right {
+            let px = i.to_f32() + 0.5
+            let dx = std.f32.max(x0 + r - px, px - (x1 - r))
+            // how far outside the edge the middle of this pixel is
+            let out = if dx > 0.0 && dy > 0.0 { (dx * dx + dy * dy).sqrt() - r } else { std.f32.max(dx, dy) - r }
+            if out >= 0.5 { continue }
+            let a = if out <= -0.5 { strong } else { (strong.to_f32() * (0.5 - out)).to_u32() }
+            let at = row + i.to_u64()
+            c.pixels[at] = if a >= 255 { color | 0xff000000 } else { over(c.pixels[at], color, a) }
+        }
+    }
+}
+
+/// A rectangle with a thin line around it.
+fn Canvas.framed(mut c: Canvas, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: u32, line: u32) {
+    let t = std.f32.max(1.0, c.scale.floor()) / c.scale
+    c.fill(x, y, w, h, radius, line)
+    c.fill(x + t, y + t, w - 2.0 * t, h - 2.0 * t, radius - t, fill)
+}
+
+/// A slanted line, `t` thick, from one point to another. Only for small signs.
+fn Canvas.stroke(mut c: Canvas, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, color: u32) {
+    let s = c.scale
+    let (ax, ay, bx, by, r) = (x0 * s, y0 * s, x1 * s, y1 * s, t * s / 2.0)
+    let (dx, dy) = (bx - ax, by - ay)
+    let long = std.f32.max(dx * dx + dy * dy, 0.0001)
+    for j in whole((std.f32.min(ay, by) - r - 1.0).floor(), c.h)..whole((std.f32.max(ay, by) + r + 1.0).ceil(), c.h) {
+        for i in whole((std.f32.min(ax, bx) - r - 1.0).floor(), c.w)..whole((std.f32.max(ax, bx) + r + 1.0).ceil(), c.w) {
+            let (px, py) = (i.to_f32() + 0.5 - ax, j.to_f32() + 0.5 - ay)
+            let along = std.f32.clamp((px * dx + py * dy) / long, 0.0, 1.0)
+            let (ex, ey) = (px - along * dx, py - along * dy)
+            let a = std.f32.clamp(r + 0.5 - (ex * ex + ey * ey).sqrt(), 0.0, 1.0)
+            if a <= 0.0 { continue }
+            let at = (j.to_i64() * c.w.to_i64() + i.to_i64()).to_u64()
+            c.pixels[at] = over(c.pixels[at], color, (a * 255.0).to_u32())
+        }
+    }
+}
+
+/// How a text is written.
+@derive(Copy)
+struct Ink { size: f32 = 15.0, bold: bool = false, color: u32 = INK, soft: u32 = SOFT, soft_from: u32 = 4294967295, rtl: bool = false, middle: bool = false, one_line: bool = false }
+
+fn Canvas.write(mut c: Canvas, x: f32, y: f32, width: f32, text: str, ink: Ink) needs { System } {
+    if text.len() == 0 { return }
+    let s = c.scale
+    let look = (if ink.rtl { 1u32 } else { 0 }) + (if ink.middle { 2 } else { 0 }) + (if ink.one_line { 4 } else { 0 })
+    let (w, h, top, bottom) = (c.w, c.h, (c.top * s).to_i32(), (c.bottom * s).to_i32())
+    System.text(mut c.pixels, w, h, text, ink.size * s, one_if(ink.bold), x * s, y * s, width * s, look, ink.color, ink.soft, ink.soft_from, top, bottom)
+}
+
+/// The width and height a text takes when it may be `width` wide.
+fn Canvas.measure(c: Canvas, width: f32, text: str, ink: Ink) -> (f32, f32) needs { System } {
+    let (w, h) = (0.0f32, 0.0f32)
+    let _ = System.measure(text, ink.size * c.scale, one_if(ink.bold), width * c.scale, one_if(ink.rtl), mut w, mut h)
+    (w / c.scale, h / c.scale)
+}
+
+test "a filled rectangle is full inside and round at the corners" {
+    let c = Canvas.new(20, 20, 1.0)
+    c.fill(2.0, 2.0, 16.0, 16.0, 6.0, 0xffd4142f)
+    assert c.pixels[10 * 20 + 10] == 0xffd4142f
+    assert c.pixels[2 * 20 + 2] == 0
+    assert c.pixels[0] == 0
+    assert (c.pixels[2 * 20 + 6] >> 24) > 0
+}
+
+test "colours mix" {
+    assert over(0xffffffff, 0x000000, 255) == 0xff000000
+    assert over(0xffffffff, 0x000000, 0) == 0xffffffff
+}

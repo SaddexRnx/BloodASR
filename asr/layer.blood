@@ -208,7 +208,7 @@ fn Shares.gather(s: Shares, h: u64, heads: u64, x: [f32], v: Values, at: u64, si
     for g in 0..sixes {
         let (from, to) = (s.first[h * sixes + g].to_u64(), s.first[h * sixes + g + 1].to_u64())
         share.truncate(0)
-        for i in from * SIX..to * SIX { for w in std.simd.f32x8.to_array(std.simd.f16x8.to_f32(std.simd.f16x8.load_slice(s.share, 8 * i))) { share.push(w) } }
+        for i in from * SIX..to * SIX { for w in std.simd.f32x8.to_array(up8(s.share, 8 * i)) { share.push(w) } }
         let n = std.num.min(SIX, frames - g * SIX)
         let c: u64 = 0
         while c < size {

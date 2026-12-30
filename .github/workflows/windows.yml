@@ -1,0 +1,48 @@
+# Builds the Windows app and lets it write down a recording on a real Windows computer.
+name: windows
+on:
+  push:
+    paths: ["app/**", "asr/**", "tools/*windows*", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the tools
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -q
+          sudo apt-get install -yq clang-18 lld-18 gcc-mingw-w64-x86-64
+          pip install --break-system-packages -q fonttools brotli
+      - run: tools/build-windows.sh out
+      - uses: actions/upload-artifact@v4
+        with: { name: BloodASR, path: out }
+  try:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: BloodASR, path: out }
+      - name: Start it for the first time
+        shell: pwsh
+        run: tools/start-windows.ps1 out/BloodASR.exe
+      - name: Fetch a language, write down a recording, take a picture
+        shell: pwsh
+        run: |
+          tools/try-windows.ps1 out/BloodASR.exe bench/atoms.wav en "tiny particles called atoms"
+          tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
+          # and once more with the version for processors without AVX2
+          $env:BLOODASR_OLD = "1"
+          tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: "*.png" }

@@ -18,7 +18,10 @@ struct Part {
 }
 
 /// A model on disk: named parts, read one at a time so the file is never in memory twice.
+/// The file stays open until `close`: it is read some 50 times for each second of sound, and Windows
+/// looks at a file anew whenever it is opened.
 pub struct ModelFile {
+    file: i32
     place: Place
     parts: Map<str, Part>
     config: Map<str, str>
@@ -44,7 +47,11 @@ pub fn Place.file(path: str) -> Place needs { std.sys.Fs } fails { std.sys.IoErr
 fn read_some(path: str, at: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, .Read)?
     defer std.sys.Fs.close_quiet(move fd)
-    let b = std.bytes.Bytes.new()
+    read_open(fd, at, size)?
+}
+
+fn read_open(fd: std.os.Fd, at: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.bytes.Bytes.with_capacity(size)
     while b.len() < size {
         if std.sys.Fs.read_at(fd, at + b.len(), size - b.len(), mut b)? == 0 { break }
     }
@@ -52,8 +59,27 @@ fn read_some(path: str, at: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fail
 }
 
 pub fn ModelFile.open(place: Place) -> ModelFile needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let file = std.os.into_raw(std.sys.Fs.open(place.path, .Read)?)
+    errdefer close_file(file)
+    ModelFile.open_as(place, file)?
+}
+
+fn close_file(file: i32) needs { std.sys.Fs } { std.sys.Fs.close_quiet(std.os.from_raw(file)) }
+
+/// Closes the file. The model cannot be read after this.
+pub fn ModelFile.close(move m: ModelFile) needs { std.sys.Fs } { close_file(m.file) }
+
+/// `size` bytes of the open file from `at` on.
+fn read_file(file: i32, at: u64, size: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.os.from_raw(file)
+    let got: Result<Vec<u8>, std.sys.IoError> = try read_open(fd, at, size)
+    let _ = std.os.into_raw(move fd)
+    got?
+}
+
+fn ModelFile.open_as(place: Place, file: i32) -> ModelFile needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
     let size = place.size
-    let head = Reader { bytes: read_some(place.path, place.at, std.num.min(size, 131072))?, at: 4 }
+    let head = Reader { bytes: read_file(file, place.at, std.num.min(size, 131072))?, at: 4 }
     if head.bytes.len() < 8 || !head.bytes[0..4].eq("ASR0") { fail BadModel { why: "it is not a speech model" } }
     let parts: Map<str, Part> = Map.new()
     for _ in 0..head.number(4)? {
@@ -66,7 +92,7 @@ pub fn ModelFile.open(place: Place) -> ModelFile needs { std.sys.Fs } fails { Ba
         if part.size > size || part.at > size - part.size || part.rows == 0 || part.rows > part.size || part.cols > size { fail BadModel { why: "a part lies outside the file" } }
         parts.insert(name, part)
     }
-    let m = ModelFile { place: place.clone(), parts, config: Map.new(), odds: .None, scales: [] }
+    let m = ModelFile { file, place: place.clone(), parts, config: Map.new(), odds: .None, scales: [] }
     for line in m.text("config")?.lines() {
         if (try line.find("=")).ok() is .Some(eq) { m.config.insert(line[0..eq].clone(), line[eq + 1..line.len()].clone()) }
     }
@@ -103,7 +129,7 @@ fn ModelFile.part(m: ModelFile, name: str) -> Part fails { BadModel } {
 
 fn ModelFile.read(m: ModelFile, name: str) -> (Part, Vec<u8>) needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
     let p = m.part(name)?
-    let bytes = read_some(m.place.path, m.place.at + p.at, p.size)?
+    let bytes = read_file(m.file, m.place.at + p.at, p.size)?
     if bytes.len() != p.size { fail BadModel { why: "it ends too early" } }
     (p, bytes)
 }

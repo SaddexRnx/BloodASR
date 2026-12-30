@@ -31,6 +31,9 @@ pub fn Voice.open(place: Place) -> Voice needs { std.sys.Fs } fails { BadModel, 
     v
 }
 
+/// Lets go of the model's file.
+pub fn Voice.close(move v: Voice) needs { std.sys.Fs } { v.model.close() }
+
 /// A word while it is put together: the frames of its first and last token.
 struct Loose { text: str, first: u64, last: u64 }
 
@@ -188,6 +191,9 @@ pub fn Take.add(mut t: Take, bytes: [u8]) {
         t.sound.push((if v >= 32768 { v - 65536 } else { v }).to_i16())
     }
 }
+
+/// Adds samples, 16,000 a second.
+pub fn Take.add_samples(mut t: Take, x: [i16]) { for v in x { t.sound.push(v) } }
 
 pub fn Take.waiting(t: Take) -> u64 { t.sound.len() }
 

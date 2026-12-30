@@ -11,7 +11,42 @@ pub fn at8(x: [f32], i: u64) -> simd<f32, 8> { std.simd.f32x8.load_slice(x, i) }
 pub fn put8(v: simd<f32, 8>, mut x: [f32], i: u64) { std.simd.f32x8.store_slice(v, mut x, i) }
 
 @inline(always)
-pub fn fma8(a: simd<f32, 8>, b: simd<f32, 8>, c: simd<f32, 8>) -> simd<f32, 8> { std.simd.f32x8.fma(a, b, c) }
+pub fn fma8(a: simd<f32, 8>, b: simd<f32, 8>, c: simd<f32, 8>) -> simd<f32, 8> { if FUSED { std.simd.f32x8.fma(a, b, c) } else { a * b + c } }
+
+/// 16-bit numbers as 32-bit ones, and back.
+@inline(always)
+pub fn up8(h: [f16], i: u64) -> simd<f32, 8> {
+    let v = std.simd.f16x8.load_slice(h, i)
+    if FUSED { std.simd.f16x8.to_f32(v) } else { up_by_hand(v) }
+}
+
+@inline(always)
+pub fn down8(v: simd<f32, 8>, mut h: [f16], i: u64) {
+    if FUSED { std.simd.f16x8.store_slice(std.simd.f32x8.to_f16(v), mut h, i) } else { down_by_hand(v, mut h, i) }
+}
+
+/// Old processors have no instruction for this, and the usual software goes one number at a time.
+@inline(always) @overflow(wrap)
+fn up_by_hand(v: simd<f16, 8>) -> simd<f32, 8> {
+    let b = [0i32; 8]
+    let h = std.simd.f16x8.to_array(v)
+    for k in 0..8 { b[k] = h[k].to_bits().to_i32() }
+    let x = std.simd.i32x8.load_slice(b, 0)
+    // The exponent of a 16-bit number starts 112 lower.
+    let size = as_floats((x & std.simd.i32x8.splat(0x7fff)) << 13) * wide(5.192296858534828e33)
+    as_floats(as_bits(size) | ((x >> 15) << 31))
+}
+
+@inline(always) @overflow(wrap)
+fn down_by_hand(v: simd<f32, 8>, mut h: [f16], i: u64) {
+    let b = as_bits(v)
+    let one = std.simd.i32x8.splat(1)
+    let size = as_bits(as_floats(b & std.simd.i32x8.splat(0x7fffffff)) * wide(1.925929944387236e-34))
+    // to the nearest, and to the even one if two are as near
+    let near = (size + std.simd.i32x8.splat(0xfff) + ((size >> 13) & one)) >> 13
+    let all = std.simd.i32x8.to_array(near | (((b >> 31) & one) << 15))
+    for k in 0..8 { h[i + k] = std.f16.from_bits(all[k].to_u16()) }
+}
 
 /// The same 256 bits, read as numbers.
 @inline(always)
@@ -195,4 +230,20 @@ test "softmax adds up and keeps the order" {
     for v in x { s += v }
     assert (s - 1.0).abs() < 0.00001 && x[15] > x[14]
     assert (all - (15.0 - x[15].ln())).abs() < 0.0001
+}
+
+test "16-bit numbers by hand are the same as by the library" {
+    let (h, back) = (Vec.filled(8, 0.0f32.to_f16()), Vec.filled(8, 0.0f32.to_f16()))
+    let x = Vec.filled(8, 0.0f32)
+    for i in 0..31744 {
+        for k in 0..8 { h[k] = std.f16.from_bits((if k % 2 == 0 { i } else { i + 32768 }).to_u16()) }
+        put8(up_by_hand(std.simd.f16x8.load_slice(h, 0)), mut x, 0)
+        for k in 0..8 { assert x[k].to_bits() == h[k].to_f32().to_bits() }
+        // a little more or less, and right between two
+        for k in 0..8 { x[k] = x[k] * (1.0 + (k.to_f32() - 3.5) * 0.0001) }
+        x[7] = (std.f16.from_bits(i.to_u16()).to_f32() + std.f16.from_bits(std.num.min(i + 1, 31743).to_u16()).to_f32()) * 0.5
+        for k in 0..8 { x[k] = std.f32.clamp(x[k], -65504.0, 65504.0) }
+        down_by_hand(at8(x, 0), mut back, 0)
+        for k in 0..8 { assert back[k].to_bits() == x[k].to_f16().to_bits() }
+    }
 }

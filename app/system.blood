@@ -1,0 +1,70 @@
+namespace app
+
+/// Windows, as far as the app needs it. The other side is in `app/windows`. The worker calls only `wake`,
+/// `mic_read`, `sound_*` and `get_*`: those lock what they share, or work on what they were handed.
+shareable extern service System {
+    fn start() -> i32 = "asr_start"
+    fn build() -> u32 = "asr_build"
+    fn next(mut e: Event, wait_ms: u32) -> i32 = "asr_next"
+    fn wake() = "asr_wake"
+    fn quit() = "asr_quit"
+    fn show(window: u32, on: u32) = "asr_show"
+    fn size(window: u32, mut w: i32, mut h: i32, mut scale: f32) = "asr_size"
+    fn present(window: u32, pixels: [u32], w: i32, h: i32) = "asr_present"
+    fn command(what: u32) = "asr_command"
+    fn zoomed() -> u32 = "asr_zoomed"
+    fn measure(text: [u8], size: f32, bold: u32, width: f32, rtl: u32, mut w: f32, mut h: f32) -> i32 = "asr_measure"
+    fn text(mut pixels: [u32], w: i32, h: i32, text: [u8], size: f32, bold: u32, x: f32, y: f32, width: f32, look: u32, color: u32, soft: u32, soft_from: u32, top: i32, bottom: i32) = "asr_text"
+    fn keys(choice: u32) = "asr_keys"
+    fn type_in(text: [u8]) = "asr_type"
+    fn copy(text: [u8]) = "asr_copy"
+    fn ask_open() = "asr_ask_open"
+    fn ask_save(name: [u8]) = "asr_ask_save"
+    fn path(mut out: [u8]) -> i32 = "asr_path"
+    fn folder(mut out: [u8]) -> i32 = "asr_folder"
+    fn at_login(on: u32) = "asr_at_login"
+    fn is_at_login() -> u32 = "asr_is_at_login"
+    fn time(mut parts: [u32]) = "asr_time"
+    fn memory() -> u64 = "asr_memory"
+    fn mic_open() -> i32 = "asr_mic_open"
+    fn mic_read(mut out: [i16]) -> i32 = "asr_mic_read"
+    fn mic_level() -> f32 = "asr_mic_level"
+    fn mic_close() = "asr_mic_close"
+    fn sound_open(path: [u8], mut rate: u32, mut seconds: f32) -> u64 = "asr_sound_open"
+    fn sound_read(sound: u64, mut out: [f32]) -> i32 = "asr_sound_read"
+    fn sound_close(sound: u64) = "asr_sound_close"
+    fn get_open(url: [u8], range: [u8], mut size: u64) -> u64 = "asr_get_open"
+    fn get_read(get: u64, mut out: [u8]) -> i32 = "asr_get_read"
+    fn get_close(get: u64) = "asr_get_close"
+}
+
+@repr(C) @derive(Copy)
+pub struct Event { kind: u32 = 0, window: u32 = 0, x: i32 = 0, y: i32 = 0, key: u32 = 0 }
+
+const MAIN: u32 = 0
+const PILL: u32 = 1
+
+/// What `Event.kind` can be; the same numbers as in `system.h`.
+const SIZED: u32 = 2
+const MOVED: u32 = 3
+const PRESSED: u32 = 4
+const RELEASED: u32 = 5
+const WHEEL: u32 = 6
+const KEY: u32 = 7
+const HELD: u32 = 8
+const LET_GO: u32 = 9
+const SPOILED: u32 = 10
+const TRAY: u32 = 11
+const DROPPED: u32 = 12
+const CHOSEN: u32 = 13
+const SAVE_TO: u32 = 14
+const SHOWN: u32 = 16
+const LEFT: u32 = 17
+
+fn text_of(bytes: [u8], n: i32) -> str { if n <= 0 { "" } else { std.text.from_utf8_slice(bytes[0..n.to_u64()]) ?? "" } }
+
+fn last_path() -> str needs { System } {
+    let b = Vec.filled(4096, 0u8)
+    let n = System.path(mut b)
+    text_of(b, n)
+}
