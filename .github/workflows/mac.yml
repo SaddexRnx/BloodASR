@@ -38,3 +38,35 @@ jobs:
           for i in 1 2 3; do /usr/bin/time -l ./bloodasr --model en.small bench/atoms.wav > text.txt 2> time.txt; grep -E "real|maximum resident|peak" time.txt; done
           cat text.txt
           grep -q "Everything in the universe is made of matter" text.txt
+  app:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q fonttools brotli
+          echo "/tmp/v/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: tools/build-mac.sh /tmp/out
+      - name: Write down a recording, and take a picture
+        run: |
+          mkdir -p /tmp/data
+          printf 'language=ar\nkeys=0\n' > /tmp/data/settings.txt
+          BLOODASR_FOLDER=/tmp/data /tmp/out/BloodASR.app/Contents/MacOS/BloodASR "$PWD/bench/arabic.m4a" > /tmp/app.log 2>&1 &
+          for i in $(seq 90); do ls /tmp/data/notes/*.txt >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          screencapture -x /tmp/mac.png || true
+          footprint -p BloodASR 2>/dev/null | head -5 || true
+          cat /tmp/app.log /tmp/data/notes/*.txt
+          grep -q "التعلم" /tmp/data/notes/*.txt
+      - name: Pack
+        if: always()
+        run: cd /tmp/out && ditto -c -k --keepParent BloodASR.app /tmp/BloodASR-mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: BloodASR-mac, path: "/tmp/*mac*" }

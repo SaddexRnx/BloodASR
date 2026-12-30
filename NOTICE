@@ -16,3 +16,5 @@ The released programs contain parts of others:
 
 The website uses the typeface Onest (docs/fonts/LICENSE). The voices in the demo and the tests are from
 FLEURS (https://huggingface.co/datasets/google/fleurs, CC BY 4.0).
+- MIC (https://github.com/anartz/drivers-de-microfono-en-blood), by anartz, under the MIT License: app/mac/sound.m
+  follows how it asks a Mac for the microphone.
