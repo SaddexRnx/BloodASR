@@ -136,9 +136,12 @@ int32_t asr_letter_at(const uint8_t *text, size_t len, float size, uint32_t bold
     HRESULT r = IDWriteTextLayout_HitTestPoint(l, x, y, &behind, &inside, &m);
     IDWriteTextLayout_Release(l);
     if (FAILED(r) || !inside) return -1;
-    // from Windows' letters back to bytes
+    // Windows counts in 16-bit letters: a long one (4 bytes here) is two of them
     size_t at = 0;
-    for (UINT32 n = 0; at < len && n < m.textPosition; n += text[at] >= 0xf0 ? 2 : 1, at++) while (at + 1 < len && (text[at + 1] & 0xc0) == 0x80) at++;
+    for (UINT32 n = 0; at < len && n < m.textPosition;) {
+        n += text[at] >= 0xf0 ? 2 : 1;
+        do at++; while (at < len && (text[at] & 0xc0) == 0x80);
+    }
     return (int32_t)at;
 }
 
