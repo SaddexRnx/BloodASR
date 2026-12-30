@@ -2,71 +2,90 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BloodASR: speech to text in 11 MB of memory</title>
-<meta name="description" content="Speech to text that runs on your own computer, in 23 languages. One file, no internet, no graphics card. Written in Blood.">
+<title>BloodASR: speech to text on your own computer</title>
+<meta name="description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages, with 11 MB of memory.">
 <meta property="og:title" content="BloodASR: speech to text in 11 MB of memory">
-<meta property="og:description" content="Runs on your own computer, in 23 languages. One file, no internet, no graphics card. Written in Blood.">
+<meta property="og:description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages.">
 <meta property="og:image" content="https://bloodasr.sdxrnx.xyz/social.png">
 <meta property="og:url" content="https://bloodasr.sdxrnx.xyz/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://bloodasr.sdxrnx.xyz/">
 <link rel="icon" href="logo/mark.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<header><div class="wide"><a href="/"><img src="logo/logo.svg" alt="BloodASR" height="38"></a><nav><a href="#memory">Memory</a><a href="#accuracy">Accuracy</a><a href="https://github.com/SaddexRnx/BloodASR">GitHub</a></nav></div></header>
+<header class="wide top"><a href="/"><img src="logo/logo.svg" alt="BloodASR" height="32"></a><nav><a class="roomy" href="#memory">Memory</a><a class="roomy" href="#languages">Languages</a><a href="https://github.com/SaddexRnx/BloodASR">GitHub</a><a class="dark" href="#get">Download</a></nav></header>
 <main>
-<div class="hero"><div class="wide">
-<h1>Speech to text in 11 MB of memory</h1>
-<p class="lead">Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages, without internet or a graphics card.</p>
-<div class="get"><select id="language" aria-label="Language"><option value="ar">Arabic</option><option value="az">Azerbaijani</option><option value="zh">Chinese</option><option value="cs">Czech</option><option value="en" selected>English</option><option value="fr">French</option><option value="de">German</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="km">Khmer</option><option value="ms">Malay</option><option value="mr">Marathi</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="sk">Slovak</option><option value="es">Spanish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option></select><a class="button" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a></div>
-<p class="note">One file of about 32 MB, language included. Needs 64-bit Linux and a processor with AVX2.</p>
-<div class="screen"><video src="demo.mp4" poster="demo.jpg" width="1280" height="800" autoplay muted loop playsinline controls aria-label="BloodASR writes while somebody speaks, then writes down a five-minute recording in five seconds"></video></div>
-</div></div>
+<section class="hero">
+<h1>Turn every word you say into text</h1>
+<p>Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages.</p>
+<div class="actions"><a class="button red" href="#get">Download for Linux</a><a class="button line" href="demo.mp4">Watch it work</a></div>
+<p class="soon">The apps for Windows and Mac are being built.</p>
+</section>
+
+<svg class="sound" viewBox="0 0 1440 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<g fill="none" stroke-linecap="round" stroke-width="7" stroke="#d4142f"><path class="b" d="M8 186V194M50 157V223M92 153V227M134 127V253M176 83V297M218 118V262M260 73V307M302 82V298M344 53V327M386 83V297M428 126V254M470 110V270M512 130V250M554 111V269M596 156V224M638 153V227M680 140V240M722 186V194"/><path class="b b2" d="M22 153V227M64 141V239M106 110V270M148 139V241M190 128V252M232 100V280M274 104V276M316 130V250M358 99V281M400 41V339M442 126V254M484 134V246M526 127V253M568 124V256M610 139V241M652 166V214M694 177V203M736 179V201"/><path class="b b3" d="M36 156V224M78 167V213M120 104V276M162 119V261M204 123V257M246 141V239M288 88V292M330 85V295M372 95V285M414 55V325M456 64V316M498 138V242M540 67V313M582 122V258M624 129V251M666 165V215M708 182V198M750 178V202"/></g>
+<path d="M838 70h65M933 70h33M997 70h55M1082 70h44M1156 70h52M1238 70h57M1325 70h49M1403 70h67M822 110h74M926 110h39M996 110h101M1127 110h60M1217 110h97M1345 110h76M1451 110h76M806 150h65M901 150h64M996 150h81M1107 150h104M1242 150h54M1326 150h83M1439 150h41M790 190h72M892 190h50M972 190h48M1051 190h54M1135 190h91M1256 190h99M1385 190h28M1443 190h93M806 230h25M861 230h55M947 230h32M1009 230h25M1064 230h110M1204 230h38M1272 230h76M1378 230h31M1439 230h60M822 270h73M925 270h31M985 270h103M1118 270h99M1247 270h100M1377 270h99M838 310h102M970 310h88M1088 310h43" fill="none" stroke="#15181c" stroke-width="13" stroke-linecap="round"/>
+</svg>
+
+<section class="wide stage">
+<div class="window" role="img" aria-label="Design of the Windows app: a list of recordings on the left, and the text of an interview with its times on the right">
+<div class="bar"><img src="logo/logo.svg" alt="" height="17"><svg width="138" height="46" viewBox="0 0 138 46" fill="none" stroke="#15181c" stroke-width="1.200"><path d="M18 23h10M64 18h10v10H64zM110 18l10 10M120 18l-10 10"/></svg></div>
+<div class="app">
+<div class="side"><b class="speak">Speak</b><div class="on"><b>Interview.mp4</b><span>5:00, English</span></div><div><b>Lecture 4.m4a</b><span>52:14, Arabic</span></div><div><b>Voice message</b><span>0:48, French</span></div><div><b>Team call</b><span>31:07, German</span></div></div>
+<div class="text">
+<div class="name"><b>Interview.mp4</b><span><i>Copy text</i><i>Save subtitles</i></span></div>
+<svg viewBox="0 0 880 90" preserveAspectRatio="none"><path d="M4 41V49M10 35V55M16 31V59M22 28V62M28 16V74M34 20V70M40 13V77M46 20V70M52 23V67M58 34V56M64 40V50M70 36V54M76 29V61M82 19V71M88 26V64M94 21V69M100 29V61M106 23V67M112 30V60M118 34V56M124 40V50M130 38V52M136 38V52M142 35V55M148 37V53M154 39V51M160 41V49M166 39V51M172 38V52M178 38V52M184 40V50M190 39V51M196 34V56M202 29V61M208 27V63M214 29V61M220 27V63M226 18V72M232 29V61M238 29V61M244 36V54M250 39V51M256 27V63M262 19V71M268 11V79M274 8V82M280 11V79M286 19V71M292 26V64M298 27V63M304 35V55M310 39V51" stroke="#d4142f" stroke-width="3" stroke-linecap="round"/><path d="M316 34V56M322 29V61M328 21V69M334 24V66M340 27V63M346 28V62M352 31V59M358 36V54M364 39V51M370 41V49M376 40V50M382 40V50M388 40V50M394 37V53M400 36V54M406 33V57M412 32V58M418 36V54M424 37V53M430 41V49M436 36V54M442 30V60M448 22V68M454 16V74M460 19V71M466 24V66M472 22V68M478 30V60M484 32V58M490 40V50M496 33V57M502 27V63M508 18V72M514 20V70M520 12V78M526 25V65M532 24V66M538 27V63M544 35V55M550 40V50M556 37V53M562 34V56M568 28V62M574 29V61M580 33V57M586 30V60M592 33V57M598 37V53M604 39V51M610 41V49M616 41V49M622 40V50M628 36V54M634 34V56M640 30V60M646 27V63M652 33V57M658 33V57M664 36V54M670 39V51M676 39V51M682 35V55M688 24V66M694 15V75M700 22V68M706 23V67M712 23V67M718 21V69M724 31V59M730 36V54M736 37V53M742 31V59M748 23V67M754 17V73M760 20V70M766 21V69M772 28V62M778 29V61M784 30V60M790 36V54M796 40V50M802 35V55M808 34V56M814 35V55M820 36V54M826 36V54M832 39V51M838 41V49M844 40V50M850 40V50M856 41V49M862 38V52M868 33V57M874 34V56" stroke="#c9d0d6" stroke-width="3" stroke-linecap="round"/></svg>
+<div class="line"><span>0:01</span><p>Lion prides act much like packs of wolves or dogs, animals surprisingly similar to lions, but not other big cats in behavior.</p></div>
+<div class="line now"><span>0:12</span><p>Everything in the universe is made of matter. <mark>All matter is made</mark> of tiny particles called atoms.</p></div>
+<div class="line"><span>0:20</span><p>In the north, the region is bounded by the Sahel, and in the south and west by the Atlantic Ocean.</p></div>
+</div>
+</div>
+</div>
+<p class="caption">The design of the coming desktop app. Today’s version for Linux opens in your browser.</p>
+</section>
+
+<section class="middle">
+<h2>What you say stays on your computer</h2>
+<p>There is no account, and your sound is sent nowhere. Pull out the network cable and it works just the same. The code is open, so you can check.</p>
+</section>
+
+<section class="wide two">
+<div class="panel"><h3>Words while you speak</h3><p>Grey words may still change. Pause for a moment and the sentence is final.</p>
+<div class="live" lang="ar" dir="rtl">يتم دعم التعلم التفاعلي في البرنامج داخليا، <span>ويهدف إلى طرح الأسئلة</span><i></i></div></div>
+<div class="panel"><h3>Subtitles for any video</h3><p>Drop it in and save an SRT file. Five minutes take about five seconds on a recent processor.</p>
+<div class="film"><svg viewBox="0 0 520 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="520" height="270" fill="#a9ccd6"/><circle cx="392" cy="82" r="34" fill="#fff4dc"/><path d="M0 176C90 120 160 150 240 128 330 100 420 150 520 112V270H0Z" fill="#6d9a94"/><path d="M0 214C110 176 210 206 300 186 390 168 450 190 520 172V270H0Z" fill="#355f5d"/><path d="M0 246C120 224 260 244 360 230 430 222 480 232 520 226V270H0Z" fill="#1f3d3e"/></svg><p><span>In the north, the region is bounded by the Sahel</span></p></div></div>
+</section>
 
 <section id="memory"><div class="wide">
-<h2>The model stays on the disk</h2>
-<p>Other programs load the whole model and keep it. BloodASR reads the part it needs, uses it and lets it go. It is faster than the original, with a tenth of the memory.</p>
+<h2>So light you forget it is running</h2>
+<p class="lead">Other programs load a whole model and keep it in memory. BloodASR reads the part it needs, uses it and lets it go.</p>
 <div class="bars">
-<div class="bar"><span>blood-stt</span><div><i class="w1"></i>115 MB</div></div>
-<div class="bar"><span>TinyASR, the original</span><div><i class="w2"></i>103 MB</div></div>
-<div class="bar us"><span>BloodASR</span><div><i class="w3"></i>11 MB</div></div>
+<div><p><span>blood-stt</span><span>115 MB</span></p><i class="w1"></i></div>
+<div><p><span>TinyASR, the original</span><span>103 MB</span></p><i class="w2"></i></div>
+<div class="us"><p><span>BloodASR</span><span>11 MB</span></p><i class="w3"></i></div>
 </div>
-<p class="note">Most memory used for 12 seconds of Arabic, on the same computer.</p>
-<div class="scroll"><table>
-<thead><tr><th>From start to text</th><th>TinyASR (Rust)</th><th>blood-stt</th><th>BloodASR</th></tr></thead>
-<tr><td>12 seconds of Arabic</td><td>0.77 s</td><td>0.29 s</td><td class="us">0.27 s</td></tr>
-<tr><td>5 minutes of Arabic</td><td>13.4 s</td><td>4.4 s</td><td class="us">4.5 s</td></tr>
-<tr><td>5 minutes of English</td><td>9.0 s</td><td>5.1 s</td><td class="us">4.5 s</td></tr>
-<tr><td>Memory, 5 minutes of Arabic</td><td>159 MB</td><td>215 MB</td><td class="us">31 MB</td></tr>
-</table></div>
-<p class="note">2 cores with AVX-512 VNNI. Processors without it take about twice as long.</p>
+<p class="note">Most memory used by the engine for 12 seconds of Arabic, on the same Linux computer. <a href="https://github.com/SaddexRnx/BloodASR#benchmarks">All measurements</a></p>
 </div></section>
 
-<section class="ice"><div class="wide">
-<h2>Everything stays with you</h2>
-<div class="two">
-<div><h3>Live</h3><p>Words appear while you speak. Grey ones may still change; they turn dark once the sentence is over.</p></div>
-<div><h3>Recordings and videos</h3><p>Drop in any file your browser can play. Copy the text or save it as subtitles.</p></div>
-<div><h3>Private</h3><p>The page talks only to the program on the same computer. Your sound is never sent anywhere.</p></div>
-<div><h3>Nothing to install</h3><p>No Python, no account, no other files. Download it, make it executable and start it.</p></div>
+<section id="languages">
+<h2>Fluent in 23 languages</h2>
+<div class="hello" role="img" aria-label="Hello in many languages">
+<p><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>Bonjour</span><span>你好</span><span>Olá</span><span>Ciao</span></p>
+<p class="grey"><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Merhaba</span><span>Cześć</span><span>سلام</span><span>Ahoj</span></p>
+<p><span>Привіт</span><span>Salom</span><span>Halo</span><span>नमस्कार</span><span>សួស្តី</span><span>Salam</span><span>Hai</span></p>
 </div>
-<pre><code>chmod +x bloodasr-<span id="code">en</span>-linux-x64
-./bloodasr-<span id="code2">en</span>-linux-x64</code></pre>
-</div></section>
+<p class="after">As accurate as Telegram’s own engine in our tests. It still makes mistakes, mostly with names and in noise. <a href="https://github.com/SaddexRnx/BloodASR#languages">See every language</a></p>
+</section>
 
-<section id="accuracy"><div class="wide">
-<h2>As accurate as the original</h2>
-<p>BloodASR runs the speech models that Telegram trained and gave away as TinyASR, on an engine written from the ground up. Words wrong in 100, on the same public recordings:</p>
-<div class="scroll"><table>
-<thead><tr><th>Language</th><th>Recordings</th><th>TinyASR (Rust)</th><th>BloodASR</th></tr></thead>
-<tr><td>Arabic</td><td>428</td><td>5.8</td><td class="us">5.8</td></tr>
-<tr><td>English</td><td>647</td><td>8.1</td><td class="us">7.9</td></tr>
-<tr><td>Hindi</td><td>418</td><td>12.2</td><td class="us">12.2</td></tr>
-<tr><td>Turkish</td><td>743</td><td>6.9</td><td class="us">6.7</td></tr>
-</table></div>
-<p class="note">Lower is better. <a href="https://github.com/SaddexRnx/BloodASR#languages">All 23 languages</a> are on GitHub. It makes mistakes, mostly with names and in noise, so read the text before you rely on it.</p>
+<section id="get" class="wide"><div class="last">
+<h2>Free, and<br>yours to keep</h2>
+<div class="form"><label for="language">Your language</label><select id="language"><option value="ar">Arabic</option><option value="az">Azerbaijani</option><option value="zh">Chinese</option><option value="cs">Czech</option><option value="en" selected>English</option><option value="fr">French</option><option value="de">German</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="km">Khmer</option><option value="ms">Malay</option><option value="mr">Marathi</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="sk">Slovak</option><option value="es">Spanish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option></select><a class="button white" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a>
+<p>One file of about 32 MB, for 64-bit Linux and a processor with AVX2. Then:</p>
+<pre><code>chmod +x bloodasr-<span class="code">en</span>-linux-x64
+./bloodasr-<span class="code">en</span>-linux-x64</code></pre>
+<p>Windows and Mac are next.</p></div>
 </div></section>
 </main>
-<footer><div class="wide"><span>By <a href="https://sdxrnx.xyz">SaddexRnx</a>. Not made or endorsed by Telegram.</span><span>Models by <a href="https://github.com/TelegramMessenger">Telegram</a>, after <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. Written in <a href="https://github.com/anomalyco/blood">Blood</a>.</span></div></footer>
+<footer class="wide"><span>By <a href="https://sdxrnx.xyz">SaddexRnx</a>. Not made or endorsed by Telegram.</span><span>Models by <a href="https://github.com/TelegramMessenger">Telegram</a>, after <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. Written in <a href="https://github.com/anomalyco/blood">Blood</a>.</span></footer>
 <script src="app.js"></script>
 </html>
