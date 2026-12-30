@@ -1,5 +1,6 @@
 # try-windows.ps1 PROGRAM RECORDING LANGUAGE WORDS : starts the app on a recording and waits until it is written down.
-param([string]$program, [string]$recording, [string]$language, [string]$words)
+# With -have FOLDER the languages and the settings already in it are used, to try the choice by listening.
+param([string]$program, [string]$recording, [string]$language, [string]$words, [string]$have)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
@@ -10,9 +11,11 @@ function Take-Picture([string]$name) {
     $picture.Save("$pwd\$name.png")
 }
 
-$folder = Join-Path $env:TEMP ("asr-" + [guid]::NewGuid())
-New-Item -ItemType Directory $folder | Out-Null
-Set-Content "$folder\settings.txt" "language=$language`nkeys=0" -Encoding ascii
+$folder = if ($have) { (Resolve-Path $have).Path } else { Join-Path $env:TEMP ("asr-" + [guid]::NewGuid()) }
+if (-not $have) {
+    New-Item -ItemType Directory $folder | Out-Null
+    Set-Content "$folder\settings.txt" "language=$language`nkeys=0" -Encoding ascii
+}
 $env:BLOODASR_FOLDER = $folder.Replace("\", "/")
 $app = Start-Process (Resolve-Path $program) -ArgumentList ('"' + (Resolve-Path $recording) + '"') -PassThru
 $note = $null

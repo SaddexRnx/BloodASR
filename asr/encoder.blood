@@ -98,7 +98,8 @@ fn Stack.mix(s: Stack, w: Waiting, y: [f32]) -> Waiting {
 }
 
 /// What the encoder makes of a piece of sound (16,000 samples a second): rows of HEARD numbers, 25 a second.
-pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+/// Nothing if `go` turns false before it is done.
+pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>, go: std.sync.Atomic<bool>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
     let n = frames_after(frames_in(sound.len()))
     if n == 0 { return [] }
     let now = e.start(m, sound, n)?
@@ -108,7 +109,10 @@ pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>) -> Vec<f32> n
     for s in e.stacks {
         let y = now.slower(s.dim, s.down)
         let places = relative_places(y.len() / s.dim)
-        for l in s.layers { l.run(m, mut y, places)? }
+        for l in s.layers {
+            if !go.load(.Acquire) { return [] }
+            l.run(m, mut y, places)?
+        }
         now = s.mix(now, y)
         let z = now.slower(std.num.min(s.dim, HEARD), e.last)
         let width = std.num.min(s.dim, HEARD)

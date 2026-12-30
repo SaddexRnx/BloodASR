@@ -127,9 +127,27 @@ int32_t asr_measure(const uint8_t *text, size_t len, float size, uint32_t bold, 
     return m.lineCount;
 }
 
-// look: 1 right to left, 2 centred, 4 one line that ends in "…". Letters from `soft_from` on get the colour `soft`.
+// Which letter of the text (a byte of it) lies at x, y. -1 if there is none.
+int32_t asr_letter_at(const uint8_t *text, size_t len, float size, uint32_t bold, float width, uint32_t rtl, float x, float y) {
+    IDWriteTextLayout *l = lay_out(text, len, size, bold, width, rtl);
+    if (!l) return -1;
+    BOOL behind, inside;
+    DWRITE_HIT_TEST_METRICS m;
+    HRESULT r = IDWriteTextLayout_HitTestPoint(l, x, y, &behind, &inside, &m);
+    IDWriteTextLayout_Release(l);
+    if (FAILED(r) || !inside) return -1;
+    // Windows counts in 16-bit letters: a long one (4 bytes here) is two of them
+    size_t at = 0;
+    for (UINT32 n = 0; at < len && n < m.textPosition;) {
+        n += text[at] >= 0xf0 ? 2 : 1;
+        do at++; while (at < len && (text[at] & 0xc0) == 0x80);
+    }
+    return (int32_t)at;
+}
+
+// look: 1 right to left, 2 centred, 4 one line that ends in "…". Letters from `soft_from` to `soft_to` get the colour `soft`.
 void asr_text(uint32_t *pixels, size_t count, int32_t w, int32_t h, const uint8_t *text, size_t len, float size, uint32_t bold,
-              float x, float y, float width, uint32_t look, uint32_t color, uint32_t soft, uint32_t soft_from, int32_t top, int32_t bottom) {
+              float x, float y, float width, uint32_t look, uint32_t color, uint32_t soft, uint32_t soft_from, uint32_t soft_to, int32_t top, int32_t bottom) {
     if (w <= 0 || h <= 0 || (size_t)w * h > count) return;
     IDWriteTextLayout *l = lay_out(text, len, size, bold, width, look & 1);
     if (!l) return;
@@ -146,7 +164,8 @@ void asr_text(uint32_t *pixels, size_t count, int32_t w, int32_t h, const uint8_
     Painter p = {{&painter}, pixels, w, h, max(0, top), min(h, bottom), color, soft};
     if (soft_from < len) {
         UINT32 from = MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)soft_from, NULL, 0);
-        DWRITE_TEXT_RANGE rest = {from, 0x7fffffff - from};
+        UINT32 to = soft_to < len ? (UINT32)MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)soft_to, NULL, 0) : 0x7fffffff;
+        DWRITE_TEXT_RANGE rest = {from, to - from};
         IDWriteTextLayout_SetDrawingEffect(l, (IUnknown *)&p, rest);
     }
     IDWriteTextLayout_Draw(l, NULL, &p.iface, x, y);

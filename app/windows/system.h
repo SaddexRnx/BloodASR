@@ -22,7 +22,8 @@ uint32_t asr_zoomed(void);
 
 int32_t asr_measure(const uint8_t *text, size_t len, float size, uint32_t bold, float width, uint32_t rtl, float *w, float *h);
 void asr_text(uint32_t *pixels, size_t count, int32_t w, int32_t h, const uint8_t *text, size_t len, float size, uint32_t bold,
-              float x, float y, float width, uint32_t look, uint32_t color, uint32_t soft, uint32_t soft_from, int32_t top, int32_t bottom);
+              float x, float y, float width, uint32_t look, uint32_t color, uint32_t soft, uint32_t soft_from, uint32_t soft_to, int32_t top, int32_t bottom);
+int32_t asr_letter_at(const uint8_t *text, size_t len, float size, uint32_t bold, float width, uint32_t rtl, float x, float y);
 
 void asr_keys(uint32_t choice);
 void asr_type(const uint8_t *text, size_t len);
@@ -44,6 +45,9 @@ void asr_mic_close(void);
 uint64_t asr_sound_open(const uint8_t *path, size_t len, uint32_t *rate, float *seconds);
 int32_t asr_sound_read(uint64_t sound, float *out, size_t size);
 void asr_sound_close(uint64_t sound);
+void asr_play(const uint8_t *path, size_t len, float from);
+void asr_play_stop(void);
+float asr_play_at(void);
 
 uint64_t asr_get_open(const uint8_t *url, size_t len, const uint8_t *range, size_t range_len, uint64_t *size);
 int32_t asr_get_read(uint64_t get, uint8_t *out, size_t size);

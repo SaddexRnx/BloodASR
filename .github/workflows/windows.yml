@@ -2,7 +2,7 @@
 name: windows
 on:
   push:
-    paths: ["app/**", "asr/**", "tools/*windows*", ".github/workflows/windows.yml"]
+    paths: ["app/**", "asr/**", "tools/*windows*", "tools/try-text.c", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,10 @@ jobs:
           sudo apt-get install -yq clang-18 lld-18 gcc-mingw-w64-x86-64
           pip install --break-system-packages -q fonttools brotli
       - run: tools/build-windows.sh out
+      - run: |
+          clang-18 --target=x86_64-w64-mingw32 -fuse-ld=lld-18 -static -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -include stdlib.h tools/try-text.c app/windows/text.c -o try-text.exe -ldwrite -luuid
+      - uses: actions/upload-artifact@v4
+        with: { name: tests, path: try-text.exe }
       - uses: actions/upload-artifact@v4
         with: { name: BloodASR, path: out }
   try:
@@ -32,6 +36,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { name: BloodASR, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: tests, path: tests }
+      - name: Find letters by their place
+        shell: pwsh
+        run: |
+          tests/try-text.exe
+          if ($LASTEXITCODE) { throw "$LASTEXITCODE places are wrong" }
       - name: Start it for the first time
         shell: pwsh
         run: tools/start-windows.ps1 out/BloodASR.exe
@@ -43,6 +54,16 @@ jobs:
           # and once more with the version for processors without AVX2
           $env:BLOODASR_OLD = "1"
           tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a ar "التعلم التفاعلي"
+      - name: Let it find out the language by itself
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory both/languages | Out-Null
+          Copy-Item "$env:TEMP/asr-*/languages/*.model" both/languages
+          Copy-Item models/languages.bin both/languages/finder.bin
+          Set-Content both/settings.txt "language=en`nkeys=0`nauto=1" -Encoding ascii
+          tools/try-windows.ps1 out/BloodASR.exe bench/arabic.m4a found-ar "التعلم التفاعلي" -have both
+          Remove-Item both/notes/*
+          tools/try-windows.ps1 out/BloodASR.exe bench/atoms.wav found-en "tiny particles called atoms" -have both
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: "*.png" }

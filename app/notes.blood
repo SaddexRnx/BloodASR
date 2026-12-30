@@ -13,12 +13,16 @@ struct Note {
     took: u64
     /// How loud it is from start to end: one letter from "a" (silent) to "z" for each bar.
     bars: str
+    /// Where the recording lies, to hear it again. Empty for what was spoken into the microphone.
+    source: str
 }
 
 const FIRST_LINE: str = "BloodASR note 1"
 
 fn Note.to_text(n: Note, words: [asr.Word]) -> str {
-    let out = "$FIRST_LINE\n${n.name.replace("\n", " ")}\n${n.language}\n${n.when}\n${n.seconds}\n${n.took}\n${n.bars}\n\n"
+    let out = "$FIRST_LINE\n${n.name.replace("\n", " ")}\n${n.language}\n${n.when}\n${n.seconds}\n${n.took}\n${n.bars}\n"
+    if n.source.len() > 0 { out.push("${n.source}\n") }
+    out.push("\n")
     for w in words { out.push("${w.from}\t${w.to}\t${w.text}\n") }
     out
 }
@@ -26,7 +30,7 @@ fn Note.to_text(n: Note, words: [asr.Word]) -> str {
 fn note_of(id: str, text: str) -> Option<Note> {
     let l = text.split("\n")
     if l.len() < 7 || l[0] != FIRST_LINE { return .None }
-    .Some(Note { id: id.clone(), name: l[1].clone(), language: l[2].clone(), when: l[3].clone(), seconds: (std.num.parse_f64(l[4]) ?? 0.0).to_f32(), took: std.num.parse_u64(l[5]) ?? 0, bars: l[6].clone() })
+    .Some(Note { id: id.clone(), name: l[1].clone(), language: l[2].clone(), when: l[3].clone(), seconds: (std.num.parse_f64(l[4]) ?? 0.0).to_f32(), took: std.num.parse_u64(l[5]) ?? 0, bars: l[6].clone(), source: if l.len() > 7 { l[7].clone() } else { "" } })
 }
 
 fn words_of(text: str) -> Vec<asr.Word> {
@@ -62,16 +66,18 @@ fn all_notes(folder: str) -> Vec<Note> needs { std.sys.Fs } {
 fn read_words(folder: str, id: str) -> Vec<asr.Word> needs { std.sys.Fs } { words_of(std.sys.Fs.read_text(note_path(folder, id)) ?? "") }
 
 /// Words that belong together on the page, and when they were said.
-struct Para { from: f32, text: str, high: f32 }
+/// `first` is the first of them, and `top` where they are on the page.
+struct Para { from: f32, text: str, high: f32, rtl: bool, first: u64, top: f32 }
 
 /// A new one starts after a sentence, once there is enough in this one or somebody paused.
 fn paras_of(words: [asr.Word]) -> Vec<Para> {
     let out: Vec<Para> = []
     let last: f32 = 0.0
-    for w in words {
+    for i in 0..words.len() {
+        let w = words[i]
         let n = out.len()
         let fresh = n == 0 || (asr.ends_sentence(out[n - 1].text) && (out[n - 1].text.len() > 90 || w.from - last > 0.8)) || out[n - 1].text.len() > 600
-        if fresh { out.push(Para { from: w.from, text: w.text.clone(), high: 0.0 }) } else {
+        if fresh { out.push(Para { from: w.from, text: w.text.clone(), high: 0.0, rtl: false, first: i, top: 0.0 }) } else {
             let gap = asr.between(out[n - 1].text)
             out[n - 1].text.push(gap)
             out[n - 1].text.push(w.text)
@@ -79,6 +85,42 @@ fn paras_of(words: [asr.Word]) -> Vec<Para> {
         last = w.to
     }
     out
+}
+
+/// Where word `i` lies in the text of its paragraph: its first byte, and the one after its last.
+fn Para.place_of(p: Para, words: [asr.Word], i: u64) -> (u64, u64) {
+    let at: u64 = 0
+    for k in p.first..i { at += words[k].text.len() + asr.between(words[k].text).len() }
+    (at, at + words[i].text.len())
+}
+
+/// The word that byte `at` of the paragraph belongs to.
+fn Para.word_at(p: Para, words: [asr.Word], at: u64) -> u64 {
+    let (i, end) = (p.first, 0u64)
+    while i < words.len() {
+        end += words[i].text.len() + asr.between(words[i].text).len()
+        if at < end || end >= p.text.len() { return i }
+        i += 1
+    }
+    p.first
+}
+
+/// The word that is said at that second.
+fn word_when(words: [asr.Word], at: f32) -> u64 {
+    let (low, high) = (0u64, words.len())
+    while low < high {
+        let middle = (low + high) / 2
+        if words[middle].from <= at { low = middle + 1 } else { high = middle }
+    }
+    low.saturating_sub(1)
+}
+
+test "a letter leads to its word, and back" {
+    let words = [asr.Word { text: t.clone(), from: f, to: f + 0.5 } for (t, f) in [("Hello", 0.0f32), ("there.", 0.5), ("Again", 5.0), ("now", 5.5)]]
+    let p = paras_of(words)
+    assert p.len() == 2 && p[1].first == 2 && p[1].place_of(words, 3) == (6, 9)
+    assert p[0].word_at(words, 0) == 0 && p[0].word_at(words, 5) == 0 && p[0].word_at(words, 7) == 1 && p[1].word_at(words, 7) == 3
+    assert word_when(words, 0.7) == 1 && word_when(words, 0.0) == 0 && word_when(words, 99.0) == 3
 }
 
 /// 140 bars out of any number of loudness values from 0 to 1.
@@ -105,15 +147,30 @@ fn minutes(seconds: f32) -> str {
 
 fn is_rtl(language: str) -> bool { language == "ar" || language == "fa" || language == "ur" }
 
+/// Whether a text goes from right to left: a third of its letters is enough, as names are often in Latin ones. The language decides if it has none.
+fn goes_left(text: str, language: str) -> bool {
+    let (left, right) = (0u64, 0u64)
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        // Hebrew, Arabic and their neighbours start with these bytes
+        if b >= 0xd6 && b <= 0xdf { left += 1 } else { if b < 128 && b >= 'A' || b >= 0xc3 { right += 1 } }
+    }
+    if left + right == 0 { is_rtl(language) } else { 2 * left > right }
+}
+
+test "the letters decide the direction" {
+    assert goes_left("مرحبا Google", "en") && !goes_left("Hello", "ar") && goes_left("12", "ar") && !goes_left("Привет", "en")
+}
+
 test "a note is read as it was written" {
-    let n = Note { id: "x", name: "Talk.mp4", language: "ar", when: "2026-12-30 15:40", seconds: 61.5, took: 900, bars: "abz" }
+    let n = Note { id: "x", name: "Talk.mp4", language: "ar", when: "2026-12-30 15:40", seconds: 61.5, took: 900, bars: "abz", source: "C:/Talk.mp4" }
     let words = [asr.Word { text: "مرحبا", from: 0.5, to: 1.0 }, asr.Word { text: "Hi.", from: 1.0, to: 1.25 }]
     let text = n.to_text(words)
     let .Some(m) = note_of("x", text) else {
         assert false
         return
     }
-    assert m.name == "Talk.mp4" && m.seconds == 61.5 && m.took == 900 && m.bars == "abz"
+    assert m.name == "Talk.mp4" && m.seconds == 61.5 && m.took == 900 && m.bars == "abz" && m.source == "C:/Talk.mp4"
     let back = words_of(text)
     assert back.len() == 2 && back[0].text == "مرحبا" && back[1].to == 1.25
     assert note_of("x", "something else") is .None

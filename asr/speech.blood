@@ -39,12 +39,32 @@ pub fn Listener.open(m: ModelFile) -> Listener needs { std.sys.Fs } fails { BadM
 
 /// How likely each whole sip of the sound holds speech, from 0 to 1.
 pub fn Listener.hear(l: Listener, sound: [i16]) -> Vec<f32> needs { std.tasks.Tasks } {
-    let sips = sound.len() / SIP
-    let out: Vec<f32> = Vec.with_capacity(sips)
     let cell = Vec.filled(2 * MEMORY, 0.0f32)
+    l.hear_on(sound, 0, mut cell)
+}
+
+/// A listener that goes on where it stopped, for sound that keeps coming.
+pub struct Watch { listener: Listener, cell: Vec<f32>, likely: Vec<f32> }
+
+pub fn Watch.open(m: ModelFile) -> Watch needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    Watch { listener: Listener.open(m)?, cell: Vec.filled(2 * MEMORY, 0.0f32), likely: [] }
+}
+
+/// Hears what is new at the end of the sound.
+fn Watch.hear(mut e: Watch, sound: [i16]) needs { std.tasks.Tasks } {
+    for v in e.listener.hear_on(sound, e.likely.len(), mut e.cell) { e.likely.push(v) }
+}
+
+/// The sound lost its first `sips`.
+fn Watch.forget(mut e: Watch, sips: u64) { e.likely = e.likely.slice(std.num.min(sips, e.likely.len()), e.likely.len()) }
+
+/// The same from sip `first` on. `cell` is what the network remembers from before.
+fn Listener.hear_on(l: Listener, sound: [i16], first: u64, mut cell: [f32]) -> Vec<f32> needs { std.tasks.Tasks } {
+    let sips = (sound.len() / SIP).saturating_sub(first)
+    let out: Vec<f32> = Vec.with_capacity(sips)
     let g = Vec.filled(4 * MEMORY, 0.0f32)
     let more = Vec.filled(4 * MEMORY, 0.0f32)
-    let all = std.tasks.par_map_dynamic<u64, Vec<f32>>([i for i in 0..(sips + SIPS - 1) / SIPS], 1) { i => l.look(sound, i * SIPS, std.num.min(SIPS, sips - i * SIPS)) }
+    let all = std.tasks.par_map_dynamic<u64, Vec<f32>>([i for i in 0..(sips + SIPS - 1) / SIPS], 1) { i => l.look(sound, first + i * SIPS, std.num.min(SIPS, sips - i * SIPS)) }
     for seen in all {
         for i in 0..seen.len() / (4 * MEMORY) {
             l.from_state.apply(cell[0..MEMORY], mut more)

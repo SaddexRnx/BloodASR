@@ -59,6 +59,10 @@ video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; margin-t
 .panel > p { margin-top: 12px; color: var(--soft); max-width: 24em; margin-bottom: 32px; }
 .live { margin: auto 0 40px; padding: 30px; min-height: 200px; background: #fff; border: 1px solid #dfe3e6; border-radius: 16px; font-size: 26px; line-height: 1.8; }
 .live span { color: #646d76; }
+.mixed p + p { margin-top: 14px; padding-top: 14px; border-top: 1px solid #dfe3e6; }
+.heard b { font-weight: inherit; }
+.heard .now { color: var(--red); }
+.after-title { margin-top: 56px; }
 .live i { display: inline-block; width: 3px; height: 1.1em; background: var(--red); vertical-align: -.18em; margin-right: 6px; }
 .film { margin-top: auto; height: 290px; border-radius: 16px 16px 0 0; overflow: hidden; position: relative; }
 .film svg { display: block; width: 100%; height: 100%; }

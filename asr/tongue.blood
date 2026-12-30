@@ -1,0 +1,374 @@
+namespace asr
+
+// Which language is it? TinyASR's small network for that (tinylid): the front half of a Whisper with four
+// layers, which hears up to 30 s of speech and gives each of 79 languages a share. Its file is read a layer
+// at a time, so no more than a quarter of it is in memory.
+
+/// A language that may be spoken, and how likely it is among those asked for, from 0 to 1.
+pub struct Guess { pub language: str, pub share: f32 }
+
+const DEEP: u64 = 384
+const HEADS: u64 = 6
+const PER_HEAD: u64 = 64
+const LAYERS: u64 = 4
+const INNER: u64 = 1536
+const PITCHES: u64 = 201
+/// Steps of 20 ms, at most: 30 s.
+const MOMENTS: u64 = 1500
+
+/// The file, read from front to back.
+struct Reel { file: i32, at: u64, size: u64 }
+
+fn Reel.next(mut r: Reel, size: u64) -> Reader needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    if r.at + size > r.size { fail BadModel { why: "it ends too early" } }
+    let bytes = read_file(r.file, r.at, size)?
+    r.at += size
+    Reader { bytes, at: 0 }
+}
+
+/// Bytes of a list of `n` numbers, and of a matrix with 4 bits a weight and a scale for every `group` of them.
+fn size_of_list(n: u64) -> u64 { 9 + 4 * n }
+
+fn size_of_matrix(rows: u64, cols: u64, group: u64) -> u64 { 13 + rows * cols / group * 2 + rows * cols / 2 }
+
+fn Reader.expect(mut r: Reader, kind: u64, rows: u64, cols: u64) fails { BadModel } {
+    if r.number(1)? != kind || r.number(4)? != rows || r.number(4)? != cols { fail BadModel { why: "a part has the wrong size" } }
+}
+
+fn Reader.reals(mut r: Reader, n: u64) -> Vec<f32> fails { BadModel } {
+    if r.at + 4 * n > r.bytes.len() { fail BadModel { why: "it ends too early" } }
+    let out = [std.f32.from_bits(std.bytes.load_u32_le(r.bytes, r.at + 4 * i)) for i in 0..n]
+    r.at += 4 * n
+    out
+}
+
+fn Reader.list(mut r: Reader, n: u64) -> Vec<f32> fails { BadModel } {
+    r.expect(0, n, 1)?
+    r.reals(n)?
+}
+
+/// The codes (0 to 15) and scales of a matrix.
+fn Reader.matrix(mut r: Reader, rows: u64, cols: u64, group: u64) -> (Vec<u8>, Vec<f32>) fails { BadModel } {
+    r.expect(1, rows, cols)?
+    if r.number(4)? != group || r.at + size_of_matrix(rows, cols, group) - 13 > r.bytes.len() { fail BadModel { why: "a part has the wrong size" } }
+    let scale = [std.f16.from_bits(std.bytes.load_u16_le(r.bytes, r.at + 2 * i)).to_f32() for i in 0..rows * cols / group]
+    r.at += rows * cols / group * 2
+    let codes: Vec<u8> = Vec.with_capacity(rows * cols)
+    for b in r.bytes[r.at..r.at + rows * cols / 2] {
+        codes.push(b & 15)
+        codes.push(b >> 4)
+    }
+    r.at += rows * cols / 2
+    (codes, scale)
+}
+
+/// A matrix, and the list after it that is added to its answers.
+fn Reader.dense(mut r: Reader, rows: u64, cols: u64) -> Dense fails { BadModel } {
+    let (codes, scale) = r.matrix(rows, cols, 32)?
+    Dense.new(rows, cols, true, codes, scale, r.list(rows)?)
+}
+
+/// Each row of x to mean 0 and spread 1, then times `by`, plus `more`.
+fn even_out(mut x: [f32], by: [f32], more: [f32]) {
+    let d = by.len()
+    for t in 0..x.len() / d {
+        let row = x[t * d..(t + 1) * d]
+        let sum = wide(0.0)
+        for i in 0..d / 8 { sum = sum + at8(row, 8 * i) }
+        let mean = wide(std.simd.f32x8.reduce_add(sum) / d.to_f32())
+        let far = wide(0.0)
+        for i in 0..d / 8 {
+            let v = at8(row, 8 * i) - mean
+            far = fma8(v, v, far)
+        }
+        let k = wide(1.0 / (std.simd.f32x8.reduce_add(far) / d.to_f32() + 0.00001).sqrt())
+        for i in 0..d / 8 { put8(fma8((at8(x, t * d + 8 * i) - mean) * k, at8(by, 8 * i), at8(more, 8 * i)), mut x, t * d + 8 * i) }
+    }
+}
+
+/// The bend this network uses (GELU): x times the share of a bell curve that lies below x.
+fn bend(mut x: [f32]) {
+    let i: u64 = 0
+    while i < x.len() {
+        let v = at8(x, i)
+        let z = std.simd.f32x8.max(v, -v) * wide(0.70710678)
+        let t = wide(1.0) / fma8(wide(0.3275911), z, wide(1.0))
+        let p = fma8(fma8(fma8(fma8(wide(1.0614054), t, wide(-1.4531521)), t, wide(1.4214138)), t, wide(-0.28449674)), t, wide(0.2548296)) * t
+        // what lies above |x|, on one side
+        let rest = wide(0.5) * p * exp8(-(z * z))
+        // for x > 0: x - x * rest; for x < 0: x * rest
+        let above = std.simd.f32x8.max(v, wide(0.0))
+        let far = std.simd.f32x8.max(v, -v)
+        put8(above - far * rest, mut x, i)
+        i += 8
+    }
+}
+
+/// Loudness in 80 bands of pitch, 100 times a second, as Whisper hears it.
+fn pitches(sound: [f32], filters: [f32]) -> Vec<f32> needs { std.tasks.Tasks } {
+    let n = sound.len()
+    // 400 samples as waves: for each pitch how much of its cosine, and of its sine, is in them
+    let waves = Vec.filled(2 * PITCHES * 400, 0.0f32)
+    let turn = [(2.0 * PI * i.to_f64() / 400.0) for i in 0..400]
+    let (cosine, sine) = ([a.cos() for a in turn], [a.sin() for a in turn])
+    for k in 0..PITCHES {
+        for i in 0..400 {
+            let window = 0.5 - 0.5 * cosine[i]
+            waves[k * 400 + i] = (window * cosine[k * i % 400]).to_f32()
+            waves[(PITCHES + k) * 400 + i] = (window * sine[k * i % 400]).to_f32()
+        }
+    }
+    let to_waves = Plain.new(waves, 400, [])
+    let to_bands = Plain.new(filters, PITCHES, [])
+    let out = Vec.filled(n / STEP * BANDS, 0.0f32)
+    std.tasks.par_for_chunks_mut(mut out, 32 * BANDS) { part, mut bands =>
+        let frames = bands.len() / BANDS
+        let near = Vec.filled(frames * 400, 0.0f32)
+        for t in 0..frames {
+            for j in 0..400 {
+                // past either end the sound is mirrored
+                let at = ((part * 32 + t) * STEP + j).to_i64() - 200
+                if at < 0 { at = -at }
+                if at >= n.to_i64() { at = 2 * (n.to_i64() - 1) - at }
+                near[t * 400 + j] = sound[std.num.max(at, 0).to_u64()]
+            }
+        }
+        let seen = Vec.filled(frames * 2 * PITCHES, 0.0f32)
+        to_waves.apply(near, mut seen)
+        let power = Vec.filled(frames * PITCHES, 0.0f32)
+        for t in 0..frames {
+            for k in 0..PITCHES {
+                let (a, b) = (seen[2 * t * PITCHES + k], seen[(2 * t + 1) * PITCHES + k])
+                power[t * PITCHES + k] = a * a + b * b
+            }
+        }
+        to_bands.apply(power, mut bands)
+    }
+    let most = wide(-1.0e30)
+    for i in 0..out.len() / 8 {
+        let v = ln8(std.simd.f32x8.max(at8(out, 8 * i), wide(1.0e-10))) * wide(0.4342945)
+        most = std.simd.f32x8.max(most, v)
+        put8(v, mut out, 8 * i)
+    }
+    let floor = wide(std.simd.f32x8.reduce_max(most) - 8.0)
+    for i in 0..out.len() / 8 { put8((std.simd.f32x8.max(at8(out, 8 * i), floor) + wide(4.0)) * wide(0.25), mut out, 8 * i) }
+    out
+}
+
+/// Three frames side by side for every `step` frames, zeros past the ends: channel by channel, as the weights are.
+fn triples(x: [f32], deep: u64, step: u64) -> Vec<f32> {
+    let frames = x.len() / deep
+    let out = Vec.filled(frames / step * 3 * deep, 0.0f32)
+    for t in 0..frames / step {
+        for j in 0..3 {
+            let from = t * step + j
+            if from == 0 || from > frames { continue }
+            for i in 0..deep { out[(t * deep + i) * 3 + j] = x[(from - 1) * deep + i] }
+        }
+    }
+    out
+}
+
+/// A layer: every frame asks all the others, then thinks by itself.
+struct Thought { one: (Vec<f32>, Vec<f32>), ask: Dense, key: Dense, tell: Dense, gather: Dense, two: (Vec<f32>, Vec<f32>), grow: Dense, shrink: Dense }
+
+fn Reel.thought(mut r: Reel) -> Thought needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let (list, square) = (size_of_list(DEEP), size_of_matrix(DEEP, DEEP, 32))
+    let p = r.next(7 * list + 4 * square + 2 * size_of_matrix(INNER, DEEP, 32) + size_of_list(INNER) + list)?
+    let one = (p.list(DEEP)?, p.list(DEEP)?)
+    let ask = p.dense(DEEP, DEEP)?
+    let (codes, scale) = p.matrix(DEEP, DEEP, 32)?
+    let key = Dense.new(DEEP, DEEP, true, codes, scale, [])
+    let tell = p.dense(DEEP, DEEP)?
+    let gather = p.dense(DEEP, DEEP)?
+    let two = (p.list(DEEP)?, p.list(DEEP)?)
+    Thought { one, ask, key, tell, gather, two, grow: p.dense(INNER, DEEP)?, shrink: p.dense(DEEP, INNER)? }
+}
+
+fn Thought.apply(l: Thought, mut x: [f32]) needs { std.tasks.Tasks } {
+    let frames = x.len() / DEEP
+    let near = x.to_vec()
+    even_out(mut near, l.one.0, l.one.1)
+    let (ask, key, tell) = (Vec.filled(x.len(), 0.0f32), Vec.filled(x.len(), 0.0f32), Vec.filled(x.len(), 0.0f32))
+    l.ask.apply_all(near, mut ask)
+    l.key.apply_all(near, mut key)
+    l.tell.apply_all(near, mut tell)
+    let heads = std.tasks.par_map_dynamic<u64, Vec<f32>>([h for h in 0..HEADS], 1) { h =>
+        let (q, k, v) = (one_head(ask, h), one_head(key, h), one_head(tell, h))
+        let keys = Plain.new(k, PER_HEAD, [])
+        let told = Plain.new(turned(v, frames, PER_HEAD), frames, [])
+        let out = Vec.filled(frames * PER_HEAD, 0.0f32)
+        // 64 frames ask at a time: a table of all with all would be large
+        let from: u64 = 0
+        let room = (frames + 7) / 8 * 8
+        let row = Vec.filled(room, 0.0f32)
+        while from < frames {
+            let n = std.num.min(64, frames - from)
+            let seen = Vec.filled(n * frames, 0.0f32)
+            keys.apply(q[from * PER_HEAD..(from + n) * PER_HEAD], mut seen)
+            for t in 0..n {
+                for i in 0..room { row[i] = if i < frames { seen[t * frames + i] * 0.125 } else { -1.0e30 } }
+                softmax(mut row)
+                for i in 0..frames { seen[t * frames + i] = row[i] }
+            }
+            told.apply(seen, mut out[from * PER_HEAD..(from + n) * PER_HEAD])
+            from += n
+        }
+        out
+    }
+    for h in 0..HEADS { for t in 0..frames { for i in 0..PER_HEAD { near[t * DEEP + h * PER_HEAD + i] = heads[h][t * PER_HEAD + i] } } }
+    l.gather.apply_all(near, mut ask)
+    add(mut x, ask)
+    for i in 0..x.len() { near[i] = x[i] }
+    even_out(mut near, l.two.0, l.two.1)
+    let inner = Vec.filled(frames * INNER, 0.0f32)
+    l.grow.apply_all(near, mut inner)
+    bend(mut inner)
+    l.shrink.apply_all(inner, mut ask)
+    add(mut x, ask)
+}
+
+/// The 64 numbers of each frame that belong to one head.
+fn one_head(x: [f32], h: u64) -> Vec<f32> {
+    let frames = x.len() / DEEP
+    let out: Vec<f32> = Vec.with_capacity(frames * PER_HEAD)
+    for t in 0..frames { for i in 0..PER_HEAD { out.push(x[t * DEEP + h * PER_HEAD + i]) } }
+    out
+}
+
+/// The languages the file knows, and for each one those that sound like it.
+struct Known { names: Vec<str>, near: Vec<Vec<str>> }
+
+/// Which of the languages `among` is spoken, the likeliest first. `sound` should hold speech only.
+/// `finder` is TinyASR's tinylid.bin.
+pub fn which_language(finder: str, sound: [i16], among: [str]) -> Vec<Guess> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let size = std.sys.Fs.stat(finder)?.len
+    let file = std.os.into_raw(std.sys.Fs.open(finder, .Read)?)
+    defer close_file(file)
+    let r = Reel { file, at: 0, size }
+    let head = r.next(std.num.min(size, 4096))?
+    if head.bytes.len() < 44 || !head.bytes[0..4].eq("TLID") { fail BadModel { why: "it is not a model that tells languages apart" } }
+    head.at = 4
+    for want in [1u64, BANDS, DEEP, HEADS, LAYERS] { if head.number(4)? != want { fail BadModel { why: "it is of another kind" } } }
+    let count = head.number(4)?
+    for _ in 0..LAYERS { if head.number(4)? != INNER { fail BadModel { why: "it is of another kind" } } }
+    let known = Known { names: [], near: [] }
+    for _ in 0..count {
+        let n = head.number(1)?
+        if head.at + n > head.bytes.len() { fail BadModel { why: "it ends too early" } }
+        let name = std.text.from_utf8_slice(head.bytes[head.at..head.at + n]) catch { _ => fail BadModel { why: "a name is damaged" } }
+        head.at += n
+        let parts = name.split("\0")
+        known.names.push(parts[0].clone())
+        known.near.push(if parts.len() > 1 { parts[1].split(",") } else { [] })
+    }
+    r.at = head.at
+    let x = r.first_look(sound)?
+    for _ in 0..LAYERS { r.thought()?.apply(mut x) }
+    known.shares(r.verdict(move x, count)?, among)
+}
+
+/// The sound as 384 numbers for every 20 ms.
+fn Reel.first_look(mut r: Reel, sound: [i16]) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let f = r.next(4 * BANDS * PITCHES)?
+    let filters = f.reals(BANDS * PITCHES)?
+    let steps = std.num.clamp((sound.len() + 2 * STEP - 1) / (2 * STEP), 1, MOMENTS)
+    let padded = [if i < sound.len() { sound[i].to_f32() / 32768.0 } else { 0.0 } for i in 0..steps * 2 * STEP]
+    let bands = pitches(padded, filters)
+    // the first matrix has a scale for each whole row of 240 weights
+    let p = r.next(size_of_matrix(DEEP, 3 * BANDS, 3 * BANDS) + size_of_list(DEEP))?
+    let (codes, scale) = p.matrix(DEEP, 3 * BANDS, 3 * BANDS)?
+    let one = Plain.new([(codes[i].to_f32() - 8.0) * scale[i / (3 * BANDS)] for i in 0..codes.len()], 3 * BANDS, p.list(DEEP)?)
+    let y = Vec.filled(2 * steps * DEEP, 0.0f32)
+    one.apply(triples(bands, BANDS, 1), mut y)
+    bend(mut y)
+    let q = r.next(size_of_matrix(DEEP, 3 * DEEP, 32) + size_of_list(DEEP))?
+    let two = q.dense(DEEP, 3 * DEEP)?
+    let x = Vec.filled(steps * DEEP, 0.0f32)
+    two.apply_all(triples(y, DEEP, 2), mut x)
+    bend(mut x)
+    // where each step lies in time, as waves of many lengths
+    let half = DEEP / 2
+    let slower = 10000.0f64.ln() / (half - 1).to_f64()
+    for i in 0..half {
+        let speed = (-slower * i.to_f64()).exp()
+        for t in 0..steps {
+            let a = t.to_f64() * speed
+            x[t * DEEP + i] += a.sin().to_f32()
+            x[t * DEEP + half + i] += a.cos().to_f32()
+        }
+    }
+    x
+}
+
+/// The share of each language the file knows.
+fn Reel.verdict(mut r: Reel, move x: Vec<f32>, count: u64) -> Vec<f32> needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let p = r.next(r.size - r.at)?
+    let (by, more) = (p.list(DEEP)?, p.list(DEEP)?)
+    even_out(mut x, by, more)
+    let (codes, scale) = p.matrix(1, DEEP, 32)?
+    let _ = p.list(1)?
+    let steps = x.len() / DEEP
+    // some moments say more than others
+    let weight = Vec.filled((steps + 7) / 8 * 8, -1.0e30f32)
+    for t in 0..steps {
+        let sum: f32 = 0.0
+        for i in 0..DEEP { sum += x[t * DEEP + i] * (codes[i].to_f32() - 8.0) * scale[i / 32] }
+        weight[t] = sum
+    }
+    softmax(mut weight)
+    let all = Vec.filled(DEEP, 0.0f32)
+    for t in 0..steps { for i in 0..DEEP { all[i] += weight[t] * x[t * DEEP + i] } }
+    let (last_by, last_more) = (p.list(DEEP)?, p.list(DEEP)?)
+    even_out(mut all, last_by, last_more)
+    let (last_codes, last_scale) = p.matrix(count, DEEP, 32)?
+    let bias = p.list(count)?
+    let out = Vec.filled((count + 7) / 8 * 8, -1.0e30f32)
+    for o in 0..count {
+        let sum = bias[o]
+        for i in 0..DEEP { sum += all[i] * (last_codes[o * DEEP + i].to_f32() - 8.0) * last_scale[o * 12 + i / 32] }
+        out[o] = sum
+    }
+    softmax(mut out)
+    out
+}
+
+fn holds(list: [str], x: str) -> bool {
+    for v in list { if v == x { return true } }
+    false
+}
+
+/// The languages asked for, the likeliest first. One that was not asked for gives its share to the likeliest
+/// of those that sound like it: Belarusian counts as Russian if only Russian can be written.
+fn Known.shares(k: Known, all: [f32], among: [str]) -> Vec<Guess> {
+    let asked = [holds(among, n) for n in k.names]
+    let got = Vec.filled(k.names.len(), 0.0f32)
+    for i in 0..k.names.len() {
+        if asked[i] { got[i] += all[i]; continue }
+        let best: Option<u64> = .None
+        for j in 0..k.names.len() {
+            if asked[j] && holds(k.near[i], k.names[j]) && (best.is_none() || all[j] > all[best ?? 0]) { best = .Some(j) }
+        }
+        if best is .Some(j) { got[j] += all[i] }
+    }
+    let sum: f32 = 0.0
+    for v in got { sum += v }
+    let out: Vec<Guess> = []
+    for i in 0..k.names.len() { if asked[i] { out.push(Guess { language: k.names[i].clone(), share: if sum > 0.0 { got[i] / sum } else { 0.0 } }) } }
+    out.sort_by { a, b => if a.share > b.share { Ordering.Less } else { if a.share < b.share { Ordering.Greater } else { Ordering.Equal } } }
+    out
+}
+
+test "the bend is close to the real one" {
+    let x: Vec<f32> = [-3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0, 6.0]
+    let want: [f32; 8] = [-0.00404969, -0.15865526, -0.15426877, 0.0, 0.34573123, 0.84134474, 2.9959503, 6.0]
+    bend(mut x)
+    for i in 0..8 { assert (x[i] - want[i]).abs() < 0.00001 }
+}
+
+test "a language nobody asked for counts for the one that sounds like it" {
+    let k = Known { names: ["en", "ru", "uk", "fr"], near: [[], ["uk"], ["ru"], []] }
+    let g = k.shares([0.1, 0.2, 0.6, 0.1], ["en", "ru"])
+    assert g.len() == 2 && g[0].language == "ru" && (g[0].share - 0.8 / 0.9).abs() < 0.0001
+    assert k.shares([0.1, 0.2, 0.6, 0.1], ["ru", "uk"])[0].language == "uk"
+}

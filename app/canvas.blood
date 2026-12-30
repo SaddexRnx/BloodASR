@@ -82,14 +82,14 @@ fn Canvas.stroke(mut c: Canvas, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, colo
 
 /// How a text is written.
 @derive(Copy)
-struct Ink { size: f32 = 15.0, bold: bool = false, color: u32 = INK, soft: u32 = SOFT, soft_from: u32 = 4294967295, rtl: bool = false, middle: bool = false, one_line: bool = false }
+struct Ink { size: f32 = 15.0, bold: bool = false, color: u32 = INK, soft: u32 = SOFT, soft_from: u32 = 4294967295, soft_to: u32 = 4294967295, rtl: bool = false, middle: bool = false, one_line: bool = false }
 
 fn Canvas.write(mut c: Canvas, x: f32, y: f32, width: f32, text: str, ink: Ink) needs { System } {
     if text.len() == 0 { return }
     let s = c.scale
     let look = (if ink.rtl { 1u32 } else { 0 }) + (if ink.middle { 2 } else { 0 }) + (if ink.one_line { 4 } else { 0 })
     let (w, h, top, bottom) = (c.w, c.h, (c.top * s).to_i32(), (c.bottom * s).to_i32())
-    System.text(mut c.pixels, w, h, text, ink.size * s, one_if(ink.bold), x * s, y * s, width * s, look, ink.color, ink.soft, ink.soft_from, top, bottom)
+    System.text(mut c.pixels, w, h, text, ink.size * s, one_if(ink.bold), x * s, y * s, width * s, look, ink.color, ink.soft, ink.soft_from, ink.soft_to, top, bottom)
 }
 
 /// The width and height a text takes when it may be `width` wide.
@@ -97,6 +97,12 @@ fn Canvas.measure(c: Canvas, width: f32, text: str, ink: Ink) -> (f32, f32) need
     let (w, h) = (0.0f32, 0.0f32)
     let _ = System.measure(text, ink.size * c.scale, one_if(ink.bold), width * c.scale, one_if(ink.rtl), mut w, mut h)
     (w / c.scale, h / c.scale)
+}
+
+/// Which letter (a byte of the text) lies at `x`, `y` of a text written with the same width and ink.
+fn Canvas.letter_at(c: Canvas, x: f32, y: f32, width: f32, text: str, ink: Ink) -> Option<u64> needs { System } {
+    let at = System.letter_at(text, ink.size * c.scale, one_if(ink.bold), width * c.scale, one_if(ink.rtl), x * c.scale, y * c.scale)
+    if at < 0 { .None } else { .Some(at.to_u64()) }
 }
 
 test "a filled rectangle is full inside and round at the corners" {
