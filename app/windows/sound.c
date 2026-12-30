@@ -98,6 +98,21 @@ void asr_mic_close(void) {
 
 typedef struct { IMFSourceReader *reader; IMFMediaBuffer *left; DWORD at, channels; int over; } Sound;
 
+// Gets the next stretch of sound into `left`. 0 if the file is damaged.
+static int next(Sound *s) {
+    while (!s->left && !s->over) {
+        DWORD flags = 0;
+        IMFSample *sample = NULL;
+        if (FAILED(IMFSourceReader_ReadSample(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, NULL, &sample))) { s->over = 1; return 0; }
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) s->over = 1;
+        if (!sample) continue;
+        IMFSample_ConvertToContiguousBuffer(sample, &s->left);
+        IMFSample_Release(sample);
+        s->at = 0;
+    }
+    return 1;
+}
+
 // Opens the first sound track. 0 if Windows cannot play it.
 uint64_t asr_sound_open(const uint8_t *path, size_t len, uint32_t *rate, float *seconds) {
     static int started;
@@ -117,6 +132,9 @@ uint64_t asr_sound_open(const uint8_t *path, size_t len, uint32_t *rate, float *
     IMFMediaType_SetGUID(want, &MF_MT_SUBTYPE, &MFAudioFormat_Float);
     HRESULT r = IMFSourceReader_SetCurrentMediaType(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, NULL, want);
     IMFMediaType_Release(want);
+    // Phones often record AAC at 16,000 samples a second. Windows takes it for 32,000 until the first stretch
+    // is decoded, so the rate is only asked for after that.
+    if (SUCCEEDED(r) && !next(s)) r = E_FAIL;
     if (SUCCEEDED(r)) r = IMFSourceReader_GetCurrentMediaType(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, &got);
     if (SUCCEEDED(r)) {
         IMFMediaType_GetUINT32(got, &MF_MT_AUDIO_SAMPLES_PER_SECOND, &hz);
@@ -137,20 +155,12 @@ uint64_t asr_sound_open(const uint8_t *path, size_t len, uint32_t *rate, float *
 int32_t asr_sound_read(uint64_t sound, float *out, size_t size) {
     Sound *s = (Sound *)(uintptr_t)sound;
     size_t n = 0;
-    while (n < size && !s->over) {
-        if (!s->left) {
-            DWORD flags = 0;
-            IMFSample *sample = NULL;
-            if (FAILED(IMFSourceReader_ReadSample(s->reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, NULL, &sample))) { s->over = 1; return n ? (int32_t)n : -1; }
-            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) s->over = 1;
-            if (!sample) continue;
-            IMFSample_ConvertToContiguousBuffer(sample, &s->left);
-            IMFSample_Release(sample);
-            s->at = 0;
-        }
+    while (n < size && (s->left || !s->over)) {
+        if (!next(s)) return n ? (int32_t)n : -1;
+        if (!s->left) break;
         BYTE *b;
         DWORD bytes;
-        if (!s->left || FAILED(IMFMediaBuffer_Lock(s->left, &b, NULL, &bytes))) return -1;
+        if (FAILED(IMFMediaBuffer_Lock(s->left, &b, NULL, &bytes))) return -1;
         DWORD frames = bytes / 4 / s->channels;
         for (; s->at < frames && n < size; s->at++) {
             float sum = 0;
