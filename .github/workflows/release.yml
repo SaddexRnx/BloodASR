@@ -17,9 +17,14 @@ jobs:
           sh install.sh --version 0.0.26
           rm install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          pip install --break-system-packages -q numpy
+          pip install --break-system-packages -q numpy fonttools brotli
+          sudo apt-get update -q
+          sudo apt-get install -yq clang-18 lld-18 gcc-mingw-w64-x86-64
       - name: Build
-        run: tools/release.sh out
+        run: |
+          tools/release.sh out
+          tools/build-windows.sh out
+          cd out && sha256sum BloodASR.exe >> SHA256SUMS
       - name: Try one
         run: out/bloodasr-en-linux-x64 bench/atoms.wav | grep "Everything in the universe is made of matter"
       - name: Add the files to the release

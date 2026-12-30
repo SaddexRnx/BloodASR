@@ -284,8 +284,11 @@ uint32_t asr_zoomed(void) { return IsZoomed(window[MAIN]) != 0; }
 
 void asr_size(uint32_t w, int32_t *width, int32_t *height, float *scale) {
     RECT r;
+    *scale = scale_of(window[w]);
+    // The pill gets its size from the picture, so its size cannot be asked of the window.
+    if (w == PILL) { *width = (int32_t)(PILL_W * *scale); *height = (int32_t)(PILL_H * *scale); return; }
     GetClientRect(window[w], &r);
-    *width = r.right; *height = r.bottom; *scale = scale_of(window[w]);
+    *width = r.right; *height = r.bottom;
 }
 
 void asr_present(uint32_t which, const uint32_t *pixels, size_t n, int32_t w, int32_t h) {

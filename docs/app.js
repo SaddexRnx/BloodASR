@@ -6,3 +6,9 @@ function show() {
 }
 pick.addEventListener("change", show);
 show();
+
+// The Linux button opens the part it leads to.
+function open_linux() { if (location.hash === "#linux") document.getElementById("linux").open = true; }
+addEventListener("hashchange", open_linux);
+open_linux();
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelector("video").pause();
