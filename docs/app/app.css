@@ -1,0 +1,67 @@
+@font-face { font-family: Onest; src: url(onest.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Onest; src: url(onest-ext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1EFF, U+20A0-20C0; }
+@font-face { font-family: Onest; src: url(onest-cyrillic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491; }
+
+:root { color-scheme: only light; --red: #d4142f; --ink: #15181c; --soft: #57606a; --line: #d5dbe0; --side: clamp(20px, 5vw, 64px); }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: #fff; color: var(--ink); font: 17px/1.5 Onest, system-ui, sans-serif; overflow-x: clip; }
+h1, h2, p, ul { margin: 0; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
+.hidden { position: absolute; clip-path: inset(50%); }
+
+header { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--side); }
+header img { display: block; }
+select { min-height: 44px; padding: 0 14px; font-size: 16px; font-weight: 500; background: #f1f3f5; border: 0; border-inline-end: 12px solid #f1f3f5; border-radius: 22px; }
+
+/* What is said is the picture: it fills the page. */
+main { flex: 1; width: 100%; max-width: 1240px; margin-inline: auto; padding: clamp(28px, 6vh, 72px) var(--side) 190px; }
+h1 { max-width: 11em; font-size: clamp(44px, 8.4vw, 108px); font-weight: 600; line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
+main p { margin-top: 26px; max-width: 34em; font-size: clamp(18px, 1.7vw, 21px); color: var(--soft); }
+h2 { margin-top: clamp(44px, 7vh, 80px); font-size: 17px; font-weight: 600; }
+ul { list-style: none; padding: 0; margin-top: 6px; }
+li button { display: flex; gap: 18px; width: 100%; min-height: 56px; padding: 14px 0; align-items: baseline; text-align: start; background: none; border: 0; border-top: 1px solid var(--line); }
+li button:hover span:first-child { color: var(--red); }
+li span:first-child { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+li span:last-child { color: var(--soft); font-size: 15px; }
+.track { margin-top: 44px; max-width: 560px; height: 12px; border-radius: 6px; background: #e6eaed; overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; background: var(--red); border-radius: 6px; }
+
+#text { font-size: clamp(26px, 3.5vw, 46px); line-height: 1.42; letter-spacing: -.02em; font-weight: 500; }
+#text p { margin: 0 0 .7em; max-width: none; font: inherit; color: inherit; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+#text time { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--soft); }
+#text b { font-weight: inherit; }
+#text .may { color: #929ba3; }
+#text .heard { cursor: pointer; }
+#text .heard:hover, #text .now { color: var(--red); }
+#text.live p { display: block; }
+#text.live time { display: none; }
+
+#message { position: fixed; inset: auto var(--side) 118px; text-align: center; color: var(--red); font-weight: 500; }
+#message:empty { display: none; }
+footer { position: fixed; inset: auto 0 0; padding: 0 16px max(20px, env(safe-area-inset-bottom)); pointer-events: none; }
+#dock { pointer-events: auto; max-width: 860px; margin-inline: auto; display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 26px; min-height: 76px; border-radius: 38px; background: var(--ink); color: #f4f5f6; box-shadow: 0 16px 40px #15181c40; }
+#levels { display: flex; align-items: center; gap: 3px; height: 34px; }
+#levels i { width: 4px; height: 4px; border-radius: 2px; background: #ff4356; }
+#clock { font-variant-numeric: tabular-nums; color: #b4bcc4; white-space: nowrap; }
+.tools { display: flex; gap: 4px; margin-inline-start: auto; }
+.plain { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: none; font-weight: 500; white-space: nowrap; }
+.plain:hover { background: #ffffff1f; }
+#speak { min-width: 128px; min-height: 56px; border: 0; border-radius: 28px; background: var(--red); color: #fff; font-size: 18px; font-weight: 600; }
+#speak:hover { background: #b10f26; }
+#speak.on { background: #fff; color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+.over main { outline: 4px dashed var(--red); outline-offset: -14px; border-radius: 30px; }
+
+@media (max-width: 700px) {
+  main { padding-bottom: 230px; }
+  #dock { flex-wrap: wrap; gap: 8px 14px; padding: 14px; border-radius: 30px; }
+  #levels { padding-inline-start: 8px; }
+  #clock { margin-inline-end: auto; }
+  .tools { order: 3; width: 100%; justify-content: center; margin: 0; }
+  #message { bottom: 160px; }
+  #text p { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

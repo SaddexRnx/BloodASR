@@ -1,0 +1,71 @@
+namespace web
+
+// The engine inside a web page. Everything runs on the visitor's own computer or phone: the page hands in
+// sound, and gets words back. The files are whatever the page says they are (see docs/app/worker.js).
+
+struct Desk { voice: asr.Voice, take: asr.Take }
+
+/// Lays the fetched language out for use: file "small" of `size` bytes becomes file "ready". Returns its size, 0 if it is damaged.
+@export("asr_prepare") pub fn prepare(size: u32) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        lay_out(size.to_u64()) catch { _ => 0u32 }
+    }
+}
+
+fn lay_out(size: u64) -> u32 needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let m = asr.ModelFile.open(asr.Place { path: "/small", at: 0, size })?
+    defer m.close()
+    asr.make_ready(m, "/ready")?.to_u32()
+}
+
+/// Opens the language in file "ready". Returns a number to name it by, 0 if that fails.
+@export("asr_open") pub fn open(size: u32) -> u64 {
+    provide { std.sys.Host } {
+        let made: Option<asr.Voice> = try asr.Voice.open(asr.Place { path: "/ready", at: 0, size: size.to_u64() })
+        if move made is .Some(voice) { match move std.hot.try_box_new(Desk { voice, take: asr.Take.new() }) { .Ok(n) => n, .Err(_) => 0u64 } } else { 0u64 }
+    }
+}
+
+/// Starts anew: `live` for the microphone, otherwise for a recording.
+@export("asr_begin") pub fn begin(desk: u64, live: u32) {
+    provide { std.sys.Host } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return }
+        d.take = if live == 1 { d.voice.new_live() catch { _ => asr.Take.new() } } else { asr.Take.new() }
+        let _ = std.hot.try_box_put(desk, move d)
+    }
+}
+
+/// Takes in sound, 16,000 samples a second, and writes the answer into `out` as JSON:
+/// {"open": the words that may still change, "words": [[word, from, to], ...]}.
+/// `what`: 0 more will come, 1 the same from a microphone, 2 that was all. Returns the bytes written, 0 if something went wrong.
+@export("asr_hear") pub fn hear(desk: u64, sound: [i16], what: u32, mut out: [u8]) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return 0 }
+        d.take.add_samples(sound)
+        let made: Option<(Vec<asr.Word>, str)> = try answer(d.voice, mut d.take, what)
+        let _ = std.hot.try_box_put(desk, move d)
+        let .Some((words, open)) = made else { return 0 }
+        let text = as_json(words, open)
+        if text.len() > out.len() { return 0 }
+        for i in 0..text.len() { out[i] = text.byte(i) }
+        text.len().to_u32()
+    }
+}
+
+fn answer(v: asr.Voice, mut take: asr.Take, what: u32) -> (Vec<asr.Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    match what {
+        0 => (v.write_down(mut take, false)?, "")
+        1 => v.live(mut take, std.sync.Atomic.new(true))?
+        _ => (v.finish(mut take)?, "")
+    }
+}
+
+fn as_json(words: [asr.Word], open: str) -> str {
+    let out = "{\"open\":${std.json.encode(open)},\"words\":["
+    for i in 0..words.len() {
+        if i > 0 { out.push(",") }
+        out.push("[${std.json.encode(words[i].text)},${words[i].from},${words[i].to}]")
+    }
+    out.push("]}")
+    out
+}

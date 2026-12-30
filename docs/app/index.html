@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="only light">
+<title>BloodASR on the web</title>
+
+<meta name="description" content="Speak or open a recording, and read it. The engine runs inside your browser, so your sound never leaves your device.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <a href="https://bloodasr.sdxrnx.xyz" aria-label="BloodASR"><img src="logo.svg" alt="BloodASR" height="28"></a>
+  <label><span class="hidden">Language</span><select id="language"></select></label>
+</header>
+
+<main id="stage">
+  <div id="empty">
+    <h1>Press Speak and say something</h1>
+    <p>Or open a recording or a video. Everything happens inside your browser, on this device. Your sound is sent nowhere.</p>
+    <div id="earlier" hidden><h2>Earlier on this device</h2><ul id="list"></ul></div>
+  </div>
+  <div id="fetching" hidden>
+    <h1 id="fetch-title"></h1>
+    <p>This happens once for each language, about 30 MB. After that it is kept on this device.</p>
+    <div class="track"><i id="share"></i></div>
+  </div>
+  <div id="text" hidden aria-live="polite"></div>
+</main>
+
+<p id="message" role="status"></p>
+
+<footer>
+  <div id="dock">
+    <div id="levels" aria-hidden="true"></div>
+    <span id="clock">Ready</span>
+    <div class="tools">
+      <button id="clear" class="plain" hidden>New</button>
+      <button id="copy" class="plain" hidden>Copy</button>
+      <button id="subtitles" class="plain" hidden>Subtitles</button>
+      <button id="open" class="plain">Open a file</button>
+    </div>
+    <button id="speak">Speak</button>
+  </div>
+  <input id="file" type="file" accept="audio/*,video/*" hidden>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
