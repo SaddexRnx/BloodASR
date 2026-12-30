@@ -25,11 +25,11 @@ jobs:
           blood test
       - name: Get a model
         run: |
-          python3 -m venv v && v/bin/pip install -q numpy
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy
           base=https://raw.githubusercontent.com/dkaraush/tinyasr/main/models
           curl -fsSL "$base/en-ru-uk.tzf.gz" | gunzip > pack.tzf
           curl -fsSL "$base/silero_vad.onnx.gz" | gunzip > silero_vad.onnx
-          v/bin/python tools/convert.py pack.tzf silero_vad.onnx en en.asr
+          /tmp/v/bin/python tools/convert.py pack.tzf silero_vad.onnx en en.asr
       - name: Write down a recording
         run: |
           blood build asr.main -o bloodasr --opt 3
