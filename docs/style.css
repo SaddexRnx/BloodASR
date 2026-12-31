@@ -141,3 +141,8 @@ footer { display: flex; flex-wrap: wrap; gap: 10px 36px; justify-content: space-
   .levels i, .film p, .film g, .track i, .hello p { animation: none !important; }
   .film .two-of { display: none; }
 }
+
+/* Three phones. On a small screen they are swiped. */
+.phones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 4vw, 56px); max-width: 1000px; margin-top: 48px; }
+.phones img { display: block; width: 100%; height: auto; border: 1px solid #d5dbe0; border-radius: 9% / 4%; }
+@media (max-width: 700px) { .phones { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .phones img { width: 68%; flex: none; scroll-snap-align: center; } }

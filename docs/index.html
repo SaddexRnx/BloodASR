@@ -18,9 +18,9 @@
 <main>
 <section class="hero">
 <h1>Turn every word you say into text</h1>
-<p>Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages.</p>
-<div class="actions"><a class="button red" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a><a class="button line" href="/app/">Use it in your browser</a></div>
-<p class="soon">Free. The Windows app is 3 MB. In a browser it also runs on phones and Macs. <a href="#linux">Linux</a></p>
+<p>Speak, or drop in a recording or a video. BloodASR writes it down on your own device, in 23 languages.</p>
+<div class="actions"><a class="button red" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a><a class="button line" id="for-android" href="/BloodASR.apk" download>Download for Android</a></div>
+<p class="soon">Free. 3 MB for Windows, 2 MB for Android. Or <a href="/app/">use it in your browser</a>. Also for <a href="#linux">Linux</a>.</p>
 </section>
 
 <section class="wide stage">
@@ -67,10 +67,18 @@
 <div class="live heard" id="heard">Some atoms have unstable nuclei, which means that they tend to break apart.</div></div>
 </section>
 
+<section class="middle" id="android">
+<h2>Now on Android</h2>
+<p>A keyboard that writes what you say, in any app. Share a voice message to it and read it instead. It all runs on your phone, without internet.</p>
+<div class="actions"><a class="button red" href="/BloodASR.apk" download>Download for Android</a></div>
+<p class="soon">2 MB, for Android 9 and newer. Open the file and allow the installation.</p>
+</section>
+<div class="wide phones"><img src="android/keyboard.webp" width="600" height="1333" loading="lazy" alt="The BloodASR keyboard with its red Speak button, open in another app"><img src="android/text.webp" width="600" height="1333" loading="lazy" alt="A recording written down. The word that is playing is marked in red"><img src="android/languages.webp" width="600" height="1333" loading="lazy" alt="The languages, with Automatic switched on"></div>
+
 <section class="middle">
-<h2>On your phone, in the browser</h2>
-<p>Nothing to install. Open the page, choose your language and speak, or open a voice message. The engine runs on your phone, so your sound stays there. After the first time it works without internet.</p>
-<div class="actions"><a class="button red" href="/app/">Open BloodASR</a></div>
+<h2>Or in your browser</h2>
+<p>Nothing to install. Open the page, choose your language and speak. The engine runs on your device, so your sound stays there.</p>
+<div class="actions"><a class="button line" href="/app/">Open BloodASR</a></div>
 </section>
 
 <section id="memory"><div class="wide">
@@ -98,6 +106,7 @@
 <h2>Free, and<br>yours to keep</h2>
 <div class="form"><a class="button white" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a>
 <p>For 64-bit Windows 10 and 11, on old processors too. Windows warns about it, because it is new and not signed: press “More info”, then “Run anyway”.</p>
+<a class="button outline" href="/BloodASR.apk" download>Download for Android</a>
 <details id="linux"><summary>Download for Linux</summary><div>
 <label for="language">Your language</label><select id="language"><option value="ar">Arabic</option><option value="az">Azerbaijani</option><option value="zh">Chinese</option><option value="cs">Czech</option><option value="en" selected>English</option><option value="fr">French</option><option value="de">German</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="km">Khmer</option><option value="ms">Malay</option><option value="mr">Marathi</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="sk">Slovak</option><option value="es">Spanish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option></select><a class="button outline" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a>
 <p>One file of about 32 MB, for 64-bit Linux and a processor with AVX2. Then:</p>

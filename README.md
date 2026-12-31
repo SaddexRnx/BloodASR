@@ -22,6 +22,7 @@ BloodASR writes down what you say, and what is said in your recordings and video
 and your sound is sent nowhere.
 
 - **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
+- **On Android.** A keyboard that writes what you say, in any app, and an app for voice messages.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
 - **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
   finds out by itself which one you speak.
@@ -31,6 +32,25 @@ It is written from the ground up in [Blood](https://github.com/anomalyco/blood) 
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 <div align="center"><img src="docs/app.png" alt="The BloodASR window: recordings on the left, the text of a video with its times on the right" width="820"></div>
+
+## New: BloodASR for Android
+
+<div align="center"><img src="docs/android/app.webp" alt="Three screens: the keyboard in another app, a recording written down, and the languages" width="760"></div>
+
+**[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB, for Android 9 and newer.
+
+- **A keyboard for your voice.** Press **Speak** in any app. Words that are sure go into the text, the others wait on the
+  keyboard until they are.
+- **Voice messages as text.** Share one from another app to BloodASR. Tap a word to hear it, correct the text, save subtitles.
+- **Several languages in one go.** With two or more languages it notices which one you speak, also when you change without a
+  pause. One short word is often too little to tell.
+- **On your phone.** It fetches each language once, about 30 MB. After that it needs no internet.
+- **Quick on phones since about 2018.** Their processors add four products at once, and on such a processor the engine is over
+  four times faster than without. On older phones the words may come late.
+
+Open the file and allow the installation: Android warns about it, because it does not come from the Play Store. Then the app
+shows how to turn on the keyboard. SHA-256 of version 0.4.0:
+`142c282d68a5e45b8ede59e322d8c42328ff407f19db6f2682bc3bb35dfe2f97`
 
 ## New in 0.3
 
@@ -56,6 +76,10 @@ for browsers: it works on your device, and your sound is sent nowhere.
 - It needs about 10 MB of memory for the engine, besides what the browser takes. It is slower than the Windows app.
 
 ## Download
+
+### Android
+
+**[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB. [More about it](#new-bloodasr-for-android)
 
 ### Windows
 
@@ -182,8 +206,10 @@ there means little. Chinese and Khmer are counted in letters.
 
 ## Limits
 
-- Which language is spoken is found out on Windows and in the browser, among those you have. A word or two may be too little to tell.
-- What you say into the microphone is not kept as sound, so only recordings and videos can be heard again.
+- Which language is spoken is found out on Windows, on Android and in the browser, among those you have. A word or two may be too little to tell.
+- On Windows and in the browser, what you say into the microphone is not kept as sound. The Android app keeps it on the phone
+  until you delete the text or the phone needs the room.
+- It was measured with clear, read speech. How well it does with dialects, such as spoken Arabic, was not measured.
 - It does not tell speakers apart.
 - It makes mistakes, mostly with names and in noise. Read the text before you rely on it.
 
@@ -204,7 +230,9 @@ tools/build-windows.sh out
 
 The engine for browsers is made with `tools/build-web.sh docs/app`; Blood only needs `wasm-ld` for it.
 
-The engine is in [`asr`](asr), the app in [`app`](app), the web app in [`web`](web) and [`docs/app`](docs/app), and the little that has to talk to Windows itself, in C, in
+The Android app needs Java and Google's Android SDK and NDK; `tools/build-android.sh` says which parts.
+
+The engine is in [`asr`](asr), the app in [`app`](app), the web app in [`web`](web) and [`docs/app`](docs/app), the Android app in [`android`](android), and the little that has to talk to Windows itself, in C, in
 [`app/windows`](app/windows).
 
 Found a mistake, or want your language? [Open an issue](https://github.com/SaddexRnx/BloodASR/issues).
