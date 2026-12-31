@@ -147,3 +147,11 @@ footer { display: flex; flex-wrap: wrap; gap: 10px 36px; justify-content: space-
 .phones img { display: block; width: 100%; height: auto; border: 1px solid #d5dbe0; border-radius: 9% / 4%; }
 @media (max-width: 700px) { .phones { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .phones img { width: 68%; flex: none; scroll-snap-align: center; } }
 .web { display: block; width: 100%; height: auto; margin-top: 48px; }
+
+/* How the Android keyboard is used, step by step. */
+.steps { list-style: none; margin-block: 48px 0; padding-block: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 48px 32px; counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps img { display: block; width: 100%; height: auto; border-radius: 24px; }
+.steps h3 { margin: 22px 0 4px; font-size: 24px; }
+.steps h3::before { content: counter(step) ". "; color: var(--red); }
+.steps p { margin: 0; color: var(--soft); }

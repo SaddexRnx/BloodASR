@@ -52,6 +52,16 @@ Open the file and allow the installation: Android warns about it, because it doe
 shows how to turn on the keyboard. SHA-256 of version 0.4.0:
 `d4c9b9114de45c164bcd6a24f9edbbaba90b90842e21c70d1e277e41310302fb`
 
+### How to use the keyboard
+
+1. When you type in any app, tap the keyboard icon at the bottom of the screen. If your phone does not show it, hold the
+   space bar of your keyboard.
+2. Choose **BloodASR**.
+3. Press **Speak** and talk. Press **Done** when you finish.
+4. Tap the key on the left to get your own keyboard back.
+
+<div align="center"><img src="docs/android/guide.webp" alt="The four steps as pictures, with the place to tap marked in red" width="560"></div>
+
 ## New in 0.3
 
 - **It finds your language.** Get two or more languages, press **Automatic** in the settings, and speak any of them. Pause for
