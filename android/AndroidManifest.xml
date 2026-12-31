@@ -1,0 +1,35 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="xyz.sdxrnx.bloodasr">
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- only to fetch languages -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+
+    <application android:label="@string/app_name" android:icon="@mipmap/icon" android:theme="@style/App"
+        android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false" android:extractNativeLibs="false">
+        <activity android:name=".Home" android:exported="true" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- a voice message or a video shared from another app -->
+            <intent-filter android:label="Write it down">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="video/*"/>
+                <data android:mimeType="application/ogg"/>
+            </intent-filter>
+            <intent-filter android:label="Write it down">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:mimeType="audio/*"/>
+                <data android:scheme="content" android:mimeType="video/*"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".Keyboard" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/keyboard"/>
+        </service>
+    </application>
+</manifest>

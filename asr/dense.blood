@@ -65,7 +65,7 @@ pub fn Dense.new(outs: u64, cols: u64, four: bool, codes: [u8], scale: [f32], bi
 /// Input rows as signed bytes, the size of one step of each group, and where its sums start.
 struct Packed {
     bytes: Vec<i32>
-    /// For processors without AVX-512 VNNI the same bytes again, as two pairs of 16-bit numbers a word:
+    /// For Intel processors without AVX-512 VNNI the same bytes again, as two pairs of 16-bit numbers a word:
     /// the first and third, the second and fourth.
     pairs: Vec<i32>
     step: Vec<f32>
@@ -76,7 +76,7 @@ fn Packed.new(d: Dense, rows: u64) -> Packed {
     let groups = d.words / d.group
     Packed {
         bytes: Vec.filled(rows * d.words, 0i32)
-        pairs: if VNNI { [] } else { Vec.filled(2 * rows * d.words, 0i32) }
+        pairs: if VNNI || ARM { [] } else { Vec.filled(2 * rows * d.words, 0i32) }
         step: Vec.filled(rows * groups, 0.0f32)
         start: Vec.filled(rows * groups, 0i32)
     }
@@ -157,6 +157,81 @@ fn spread(x: i32) -> simd<i8, 64> {
     std.simd.i32x16.store(std.simd.i32x16.splat(x), mut b, 0)
     std.simd.i8x64.load(b, 0)
 }
+
+@inline(always)
+fn spread_arm(x: i32) -> simd<i8, 16> {
+    let b = [0u8; 16]
+    std.simd.i32x4.store(std.simd.i32x4.splat(x), mut b, 0)
+    std.simd.i8x16.load(b, 0)
+}
+
+/// `panel` for ARM: its sums of four products take signed numbers only. 4-bit weights are small enough to be
+/// that already, and 8-bit ones become their real values, so that their sums start at 0.
+@inline(always) @overflow(wrap)
+fn panel_arm(d: Dense, p: Packed, r0: u64, rows: u64, ways: u64, weights: [u8], scale: [f16], mut out: [f32]) {
+    let groups = d.words / d.group
+    let bytes = p.bytes[r0 * d.words..(r0 + rows) * d.words]
+    let step = p.step[r0 * groups..(r0 + rows) * groups]
+    let start = p.start[r0 * groups..(r0 + rows) * groups]
+    let low = std.simd.i8x16.splat(15)
+    let top = std.simd.i8x16.splat(-128)
+    let real = [wide(0.0); 8]
+    for g in 0..groups {
+        // sum q of row r and way u is at 4 * (u * rows + r) + q
+        let s = [std.simd.i32x4.splat(0); 16]
+        if d.four {
+            for r in 0..rows { for q in 0..4 { s[4 * r + q] = std.simd.i32x4.splat(start[r * groups + g]) } }
+            for j in 0..d.group / 2 / ways {
+                for u in 0..ways {
+                    let block = j * ways + u
+                    let from = 64 * (g * d.group / 2 + block)
+                    let both = [std.simd.i8x16.load(weights, from), std.simd.i8x16.load(weights, from + 16), std.simd.i8x16.load(weights, from + 32), std.simd.i8x16.load(weights, from + 48)]
+                    for r in 0..rows {
+                        let at = r * d.words + g * d.group + 2 * block
+                        let (x, y) = (spread_arm(bytes[at]), spread_arm(bytes[at + 1]))
+                        for q in 0..4 {
+                            let i = 4 * (u * rows + r) + q
+                            s[i] = std.simd.i8x16.sdot(std.simd.i8x16.sdot(s[i], both[q] & low, x), (both[q] >> 4) & low, y)
+                        }
+                    }
+                }
+            }
+        } else {
+            for j in 0..d.group / ways {
+                for u in 0..ways {
+                    let from = 64 * (j * ways + u)
+                    for r in 0..rows {
+                        let x = spread_arm(bytes[r * d.words + j * ways + u])
+                        for q in 0..4 {
+                            let i = 4 * (u * rows + r) + q
+                            s[i] = std.simd.i8x16.sdot(s[i], std.simd.i8x16.load(weights, from + 16 * q) ^ top, x)
+                        }
+                    }
+                }
+            }
+        }
+        let left = up8(scale, 16 * g)
+        let right = up8(scale, 16 * g + 8)
+        for r in 0..rows {
+            let k = wide(step[r * groups + g])
+            let all = [0i32; 16]
+            for q in 0..4 {
+                let sum = s[4 * r + q]
+                for u in 1..ways { sum = sum + s[4 * (u * rows + r) + q] }
+                std.simd.i32x4.store_slice(sum, mut all, 4 * q)
+            }
+            real[2 * r] = fma8(std.simd.i32x8.to_f32(std.simd.i32x8.load_slice(all, 0)) * k, left, real[2 * r])
+            real[2 * r + 1] = fma8(std.simd.i32x8.to_f32(std.simd.i32x8.load_slice(all, 8)) * k, right, real[2 * r + 1])
+        }
+    }
+    for r in 0..2 * rows { put8(real[r], mut out, 8 * r) }
+}
+
+@inline(never)
+fn arm_four(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) { panel_arm(d, p, r0, 4, 1, weights, scale, mut out) }
+
+@inline(never)
+fn arm_one(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out: [f32]) { panel_arm(d, p, r0, 1, 4, weights, scale, mut out) }
 
 @inline(always)
 fn dots(sum: simd<i32, 16>, w: simd<u8, 64>, x: i32) -> simd<i32, 16> { std.simd.u8x64.usdot(sum, w, spread(x)) }
@@ -292,6 +367,14 @@ fn plain_one(d: Dense, p: Packed, r0: u64, weights: [u8], scale: [f16], mut out:
 
 /// As many rows of one panel as go well together, of the `left` ones from `r` on; how many that were.
 fn some_rows(d: Dense, p: Packed, r: u64, left: u64, weights: [u8], scale: [f16], mut out: [f32]) -> u64 {
+    if ARM {
+        if left >= 4 {
+            arm_four(d, p, r, weights, scale, mut out)
+            return 4
+        }
+        arm_one(d, p, r, weights, scale, mut out)
+        return 1
+    }
     if p.pairs.len() > 0 {
         if left >= 4 {
             plain_four(d, p, r, weights, scale, mut out)

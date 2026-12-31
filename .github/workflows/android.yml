@@ -1,0 +1,48 @@
+# Builds the Android app and uses it on a virtual phone.
+name: android
+on:
+  push:
+    paths: ["android/**", "asr/**", "web/**", "tools/*android*", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        android: [30, 35]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the tools
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -q
+          sudo apt-get install -yq pulseaudio pulseaudio-utils ffmpeg clang-18 lld-18
+          sudo chmod 666 /dev/kvm
+          for turn in 1 2 3; do yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" emulator platform-tools "system-images;android-${{ matrix.android }};google_apis;x86_64" > /dev/null && break; done
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: tools/build-android.sh out
+      - uses: actions/upload-artifact@v4
+        with: { name: "app-${{ matrix.android }}", path: out }
+      - name: Use it on a virtual phone
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=speech
+          pactl set-default-source speech.monitor
+          ffmpeg -loglevel error -i bench/atoms.wav -c:a libopus -b:a 24k -ar 48000 message.ogg
+          ffmpeg -loglevel error -i bench/atoms.wav -ar 44100 -ac 2 mix.wav
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n phone -k "system-images;android-${{ matrix.android }};google_apis;x86_64" -d pixel_6 > /dev/null
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-boot-anim -no-snapshot -allow-host-audio -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 10
+          python3 tools/try-android.py out/*.apk pictures message.ogg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.android }}", path: pictures }

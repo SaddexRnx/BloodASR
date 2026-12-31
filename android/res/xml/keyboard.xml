@@ -1,0 +1,5 @@
+<!-- "voice" lets other keyboards open this one with their microphone key, where they allow it. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="xyz.sdxrnx.bloodasr.Home" android:supportsSwitchingToNextInputMethod="true">
+    <subtype android:label="@string/app_name" android:imeSubtypeMode="voice" android:overridesImplicitlyEnabledSubtype="false" android:isAuxiliary="false"/>
+</input-method>

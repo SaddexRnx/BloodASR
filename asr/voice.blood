@@ -377,6 +377,13 @@ pub fn Voice.only_speech(v: Voice, mut take: Take) -> Vec<i16> needs { std.sys.F
     out
 }
 
+/// How many tokens the language finds in sound that is all speech, and ln of how likely they are.
+pub fn Voice.fit(v: Voice, speech: [i16]) -> (u64, f32) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let rows = v.encoder.run(v.model, sound_of(speech, 5, [i for i in 0..speech.len() / FRAME]), std.sync.Atomic.new(true))?
+    if rows.len() == 0 { return (0, 0.0) }
+    Writer.open(v.model)?.fit(move rows)
+}
+
 /// The frame after the last one with speech, or 0.
 fn last_talk(speech: [bool]) -> u64 {
     let i = speech.len()
