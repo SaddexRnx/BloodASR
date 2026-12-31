@@ -35,7 +35,7 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 ## New: BloodASR for Android
 
-<div align="center"><img src="docs/android/app.webp" alt="Three screens: the keyboard in another app, a recording written down, and the languages" width="760"></div>
+<div align="center"><img src="docs/android/app.webp" alt="Four screens: the keyboard in another app, three languages spoken one after the other, a recording written down, and the list of languages" width="880"></div>
 
 **[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB, for Android 9 and newer.
 
@@ -50,7 +50,7 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 Open the file and allow the installation: Android warns about it, because it does not come from the Play Store. Then the app
 shows how to turn on the keyboard. SHA-256 of version 0.4.0:
-`142c282d68a5e45b8ede59e322d8c42328ff407f19db6f2682bc3bb35dfe2f97`
+`d4c9b9114de45c164bcd6a24f9edbbaba90b90842e21c70d1e277e41310302fb`
 
 ## New in 0.3
 
@@ -74,6 +74,8 @@ for browsers: it works on your device, and your sound is sent nowhere.
 - After the first visit it opens without internet. Put it on your home screen; on Android you can then share a voice message
   from another app to it.
 - It needs about 10 MB of memory for the engine, besides what the browser takes. It is slower than the Windows app.
+
+<div align="center"><img src="docs/web.webp" alt="BloodASR in a browser: a recording written down, with the word that is playing in red" width="820"></div>
 
 ## Download
 

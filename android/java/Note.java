@@ -32,7 +32,10 @@ final class Note {
 
     String name() {
         if (!title.isEmpty()) return title;
-        String all = Word.join(words.subList(0, Math.min(words.size(), 7)));
+        if (words.isEmpty()) return "";
+        // only the first paragraph: the next one may be in another language
+        List<Word> first = Word.paragraphs(words).get(0);
+        String all = Word.join(first.subList(0, Math.min(first.size(), 7)));
         return all.length() > 40 ? all.substring(0, 40).trim() + "…" : all;
     }
 
