@@ -85,6 +85,7 @@ time.sleep(4)
 print("processors:", shell("getprop ro.product.cpu.abilist").strip(), "Android", shell("getprop ro.build.version.release").strip())
 for what in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell(f"settings put global {what} 0")
+print("microphone:", adb("emu", "avd", "hostmicon").strip())
 print(adb("install", "-r", APK).strip())
 adb("logcat", "-c")
 
@@ -149,20 +150,25 @@ press("^Back$")
 
 # the keyboard, in another app
 shell(f"ime set {NAME}/.Keyboard")
-shell("am start -W -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact")
-time.sleep(4)
-for _ in range(2):
-    if not press("^First name$|^Name$", 20):
-        press("(?i)cancel|not now|skip", 5)
-time.sleep(2)
+shell("am start -W -a android.intent.action.SENDTO -d sms:5550123")
+time.sleep(6)
+print("the chat:", text_box()[:400])
+picture("11-chat")
+if not press("(?i)text message|^message$|sms", 10):
+    press("(?i)not now|skip|no thanks|use messages without|got it|ok", 5)
+    press("(?i)text message|^message$|sms", 10)
+time.sleep(3)
+wide, tall = [int(n) for n in re.findall(r"\d+", shell("wm size"))[:2]]
+speak = f"input tap {wide // 2} {tall - int(wide * 0.232)}"
 picture("11-keyboard")
-press("^Speak$", 20)
+shell(speak)
+time.sleep(1)
 sound = play("mix.wav")
 time.sleep(4)
 picture("12-keyboard-speaking")
 sound.wait()
 time.sleep(1.5)
-press("^Done$")
+shell(speak)
 time.sleep(4)
 picture("13-keyboard-spoken")
 print("spoken on the keyboard:", text_box()[:700])
