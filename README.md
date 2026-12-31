@@ -35,7 +35,7 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 ## New: BloodASR for Android
 
-<div align="center"><img src="docs/android/app.webp" alt="Four screens: the keyboard in another app, three languages spoken one after the other, a recording written down, and the list of languages" width="880"></div>
+<div align="center"><img src="docs/android/app.webp" alt="Three screens: three languages spoken one after the other, a recording written down, and the list of languages" width="700"></div>
 
 **[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB, for Android 9 and newer.
 

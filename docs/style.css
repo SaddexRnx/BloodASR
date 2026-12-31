@@ -142,8 +142,8 @@ footer { display: flex; flex-wrap: wrap; gap: 10px 36px; justify-content: space-
   .film .two-of { display: none; }
 }
 
-/* Four phones. On a small screen they are swiped. */
-.phones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(16px, 2.4vw, 32px); margin-top: 48px; }
+/* The phones. On a small screen they are swiped. */
+.phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: clamp(20px, 3.4vw, 48px); max-width: 1000px; margin-top: 48px; }
 .phones img { display: block; width: 100%; height: auto; border: 1px solid #d5dbe0; border-radius: 9% / 4%; }
 @media (max-width: 700px) { .phones { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .phones img { width: 68%; flex: none; scroll-snap-align: center; } }
 .web { display: block; width: 100%; height: auto; margin-top: 48px; }
