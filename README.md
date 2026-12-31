@@ -8,7 +8,7 @@
 [![Tests](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml/badge.svg)](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-59636e)](LICENSE)
 
-[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
+[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Extension](#new-a-browser-extension) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
 
 <br>
 
@@ -23,6 +23,7 @@ and your sound is sent nowhere.
 
 - **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
 - **On Android.** A keyboard that writes what you say, in any app, and an app for voice messages.
+- **In your browser.** An extension that types into any text box, and puts live captions on the videos you watch.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
 - **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
   finds out by itself which one you speak.
@@ -32,6 +33,39 @@ It is written from the ground up in [Blood](https://github.com/anomalyco/blood) 
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 <div align="center"><img src="docs/app.png" alt="The BloodASR window: recordings on the left, the text of a video with its times on the right" width="820"></div>
+
+## New: a browser extension
+
+<div align="center"><img src="docs/extension-captions.webp" alt="A video about atoms with live captions over it" width="49%"> <img src="docs/extension-speak.webp" alt="A message on a web page. A sentence that was spoken is in it, and the next one appears in the bar below" width="49%"></div>
+
+**[For Chrome, Edge, Brave and Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** &nbsp;|&nbsp; **[For Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**
+
+- **Alt + S** types what you say into the text box you are in. Press it again to stop. With no text box, copy the words from
+  the bar.
+- **Alt + C** writes live captions for what the tab plays, also in full screen. Afterwards the whole text is there, to copy or
+  to save as subtitles.
+- All 23 languages, each fetched once. The engine runs inside the extension, and no sound is sent anywhere.
+- It sees no page until you press the keys or its button, and then only that tab.
+
+### Install it in Chrome, Edge, Brave or Opera
+
+1. Download the file and extract it. Keep the folder, because the browser reads it from there.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Press **Load unpacked** and choose the folder.
+
+### Install it in Firefox
+
+1. Download the file.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Press **Load Temporary Add-on** and choose the file. Firefox removes it when it closes, until Mozilla has signed it.
+
+### On a phone
+
+Chrome for Android takes no extensions; the [Android keyboard](#new-bloodasr-for-android) types in every app, browsers too.
+Kiwi Browser can load the Chrome file from its extensions page, but it was not tested there.
+
+It was tested with Chromium and Firefox 162 on Linux. On a slow computer the captions may come late. Some sites, such as
+Google Docs, draw their text themselves and may not take the words. In Firefox some videos cannot be heard.
 
 ## New: BloodASR for Android
 
@@ -92,6 +126,10 @@ for browsers: it works on your device, and your sound is sent nowhere.
 ### Android
 
 **[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB. [More about it](#new-bloodasr-for-android)
+
+### Browser extension
+
+**[Chrome, Edge, Brave, Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** or **[Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**, under 1 MB. [How to install it](#new-a-browser-extension)
 
 ### Windows
 
@@ -241,6 +279,8 @@ tools/build-windows.sh out
 ```
 
 The engine for browsers is made with `tools/build-web.sh docs/app`; Blood only needs `wasm-ld` for it.
+
+The browser extension is made with `tools/build-extension.sh docs`, from [`extension`](extension) and that engine.
 
 The Android app needs Java and Google's Android SDK and NDK; `tools/build-android.sh` says which parts.
 

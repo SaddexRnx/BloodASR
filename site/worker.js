@@ -3,15 +3,20 @@ import { BYTES, FINDER } from "./languages.js";
 
 const RELEASE = "https://github.com/SaddexRnx/BloodASR/releases/download/v0.1.0";
 
-// GitHub does not let other pages read its files, so they pass through here. No sound ever does: that stays with the visitor.
+// GitHub does not let other pages read its files, so they pass through here, for the web app and the extension. No sound ever does: that stays with the visitor.
 async function language(request, code, context) {
   const range = BYTES[code];
   if (request.method !== "GET" || (!range && code !== "finder")) return new Response("Not found", { status: 404 });
   const kept = await caches.default.match(request.url);
-  if (kept) return kept;
+  if (kept) {
+    // what was kept before the extension came has no word about other origins
+    const again = new Response(kept.body, kept);
+    again.headers.set("Access-Control-Allow-Origin", "*");
+    return again;
+  }
   const from = range ? await fetch(`${RELEASE}/bloodasr-${code}-linux-x64`, { headers: { Range: `bytes=${range}` } }) : await fetch(FINDER);
   if (from.status !== (range ? 206 : 200)) return new Response("Try again later", { status: 502 });
-  const headers = { "Content-Type": "application/octet-stream", "Cache-Control": "public, max-age=31536000, immutable, no-transform", "X-Content-Type-Options": "nosniff" };
+  const headers = { "Content-Type": "application/octet-stream", "Cache-Control": "public, max-age=31536000, immutable, no-transform", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*" };
   const [first, last] = range?.split("-").map(Number) ?? [];
   const size = range ? last - first + 1 : 4443098;
   const { readable, writable } = new FixedLengthStream(size);
