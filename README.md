@@ -140,7 +140,7 @@ for browsers: it works on your device, and your sound is sent nowhere.
 
 ### Mac
 
-**[Download BloodASR-mac.zip](https://bloodasr.sdxrnx.xyz/BloodASR-mac.zip)**, 2 MB, for Macs with an Apple processor (M1 and newer) and macOS 13 or newer.
+**[Download BloodASR-mac.zip](https://bloodasr.sdxrnx.xyz/BloodASR-mac.zip)**, under 1 MB, for Macs with an Apple processor (M1 and newer) and macOS 13 or newer.
 
 1. Open the file and move BloodASR to your Applications.
 2. Start it. The Mac stops it the first time, because it is not signed by Apple.

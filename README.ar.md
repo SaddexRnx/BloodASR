@@ -52,7 +52,7 @@
 | الجهاز | الملف | الحجم |
 |---|---|---|
 | ويندوز 10 و11 | [BloodASR.exe](https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe) | 4 ميغابايت |
-| ماك بمعالج أبل، macOS 13 وما بعده | [BloodASR-mac.zip](https://bloodasr.sdxrnx.xyz/BloodASR-mac.zip) | 2 ميغابايت |
+| ماك بمعالج أبل، macOS 13 وما بعده | [BloodASR-mac.zip](https://bloodasr.sdxrnx.xyz/BloodASR-mac.zip) | أقل من 1 ميغابايت |
 | أندرويد 9 وما بعده | [BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk) | 2 ميغابايت |
 | كروم وإيدج وبريف وأوبرا | [إضافة المتصفح](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip) | أقل من 1 ميغابايت |
 | فايرفوكس | [إضافة فايرفوكس](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip) | أقل من 1 ميغابايت |

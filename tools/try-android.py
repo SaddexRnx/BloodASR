@@ -133,6 +133,22 @@ press("^English$")
 wait("^Languages$")
 get("العربية")
 picture("8-two")
+
+# words to look out for
+for _ in range(14):
+    if any(t.startswith("Your words") for t, _ in seen()):
+        break
+    shell("input swipe 500 1500 500 500 200")
+press("^Your words$", 10)
+time.sleep(1)
+shell("input text Nyiragongo")
+picture("8-words")
+press("(?i)^save$", 10)
+time.sleep(1)
+if "Nyiragongo" not in shell(f"cat /data/data/{NAME}/shared_prefs/*.xml"):
+    wrong.append("the words somebody wrote down")
+for _ in range(14):
+    shell("input swipe 500 500 500 1500 200")
 press("^Back$")
 press("^Speak$")
 time.sleep(1)
