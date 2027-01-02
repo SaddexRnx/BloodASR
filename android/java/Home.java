@@ -309,11 +309,42 @@ public final class Home extends Activity {
         }
         in.addView(look.text("More", 15, look.bold, look.ink), look.at(-1, 0, 0, 20, 26, 20, 10));
         in.addView(option("Leave out “um”", "And write only “Thursday” for “Friday, no wait, Thursday”", Languages.is(this, "tidy", true), true, on -> Languages.set(this, "tidy", on)));
+        int count = 0;
+        for (String w : Languages.mine(this).split("\n")) if (!w.trim().isEmpty()) count++;
+        in.addView(plain("Your words", count == 0 ? "Names and places that should be heard better" : count == 1 ? "1 word" : count + " words", this::words), look.at(-1, 0, 0, 0, 8, 0, 0));
         in.addView(option("Listen at once", "When you open the keyboard, without pressing Speak", Languages.is(this, "at once", false), true, on -> Languages.set(this, "at once", on)), look.at(-1, 0, 0, 0, 8, 0, 28));
         show(all, languagesAgain);
     }
 
     interface Turned { void to(boolean on); }
+
+    /** A page for the words somebody wants to be heard better. */
+    private void words() {
+        android.widget.EditText box = new android.widget.EditText(this);
+        box.setText(Languages.mine(this));
+        box.setHint("One in each line");
+        box.setMinLines(4);
+        box.setMaxLines(10);
+        box.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        android.widget.FrameLayout room = new android.widget.FrameLayout(this);
+        room.setPadding(look.dp(20), look.dp(10), look.dp(20), 0);
+        room.addView(box);
+        new android.app.AlertDialog.Builder(this).setTitle("Your words").setView(room).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (d, w) -> { Languages.tell(this, box.getText().toString()); languages(); }).show();
+    }
+
+    private View plain(String what, String about, Runnable go) {
+        LinearLayout two = look.column();
+        two.addView(look.text(what, 17, look.bold, look.ink));
+        two.addView(look.text(about, 15, look.regular, look.soft), look.at(-1, 0, 0, 0, 5, 0, 0));
+        two.setPadding(look.dp(18), look.dp(16), look.dp(14), look.dp(16));
+        two.setBackground(look.shape(look.panel, 24));
+        two.setOnClickListener(v -> go.run());
+        LinearLayout out = look.column();
+        out.addView(two, look.at(-1, 0, 0, 12, 0, 12, 0));
+        return out;
+    }
 
     private View option(String what, String about, boolean on, boolean can, Turned go) {
         LinearLayout box = look.row(), two = look.column();

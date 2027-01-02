@@ -10,7 +10,7 @@ async function wake() {
   await starting;
 }
 
-const settings = async () => ({ language: "", tidy: true, ...(await api.storage.local.get(["language", "tidy", "here", "microphone"])) });
+const settings = async () => ({ language: "", tidy: true, mine: "", ...(await api.storage.local.get(["language", "tidy", "here", "microphone", "mine"])) });
 
 /** what: "speak" or "captions". The same once more stops it. */
 async function go(what, tab) {

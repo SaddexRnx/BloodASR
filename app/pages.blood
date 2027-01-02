@@ -248,8 +248,12 @@ fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs 
         y += 44.0
         p.canvas.write(x, y, room, "A short press keeps listening until you press again.", Ink { size: 14.0, color: SOFT })
         y += 40.0
-        p.switch(x, y, s.tidy, "Leave out \"um\", and write only \"Thursday\" for \"Friday, no wait, Thursday\"", .Tidy)
-        y += 40.0
+        p.switch(x, y, s.tidy, "Leave out \"um\" and words taken back", .Tidy)
+        p.canvas.write(x + 56.0, y + 28.0, room - 56.0, "\"Friday, no wait, Thursday\" becomes \"Thursday\"", Ink { size: 14.0, color: SOFT, one_line: true })
+        y += 66.0
+        p.button(x, y, 126.0, 36.0, "Your words", .Framed, .Words)
+        p.canvas.write(x + 140.0, y + 7.0, room - 140.0, "Names and places to hear better, one in each line", Ink { size: 14.0, color: SOFT, one_line: true })
+        y += 52.0
         p.switch(x, y, System.is_at_login() == 1, "Start with Windows", .AtLogin)
         y += 48.0
         p.canvas.write(x, y, room, "Version $VERSION, build ${System.build()}, using ${System.memory() / 1048576} MB of memory", Ink { size: 13.0, color: SOFT })

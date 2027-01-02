@@ -15,6 +15,8 @@ pub struct Hints {
     /// The words as they are to be written, and the same in small letters.
     words: Vec<str>
     small: Vec<str>
+    /// The text they came from.
+    pub told: str
 }
 
 /// A token, the node it leads to, and the letters it brings.
@@ -36,7 +38,7 @@ fn letters_in(s: str) -> u64 {
     n
 }
 
-pub fn Hints.none() -> Hints { Hints { ways: [], ends: [], starts: [], words: [], small: [] } }
+pub fn Hints.none() -> Hints { Hints { ways: [], ends: [], starts: [], words: [], small: [], told: "" } }
 
 /// `pieces` are the tokens of a model, `words` what somebody told the program.
 pub fn Hints.new(pieces: [str], words: [str]) -> Hints {

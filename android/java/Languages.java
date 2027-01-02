@@ -61,6 +61,10 @@ final class Languages {
     static boolean is(Context c, String what, boolean usual) { return choice(c).getBoolean(what, usual); }
     static void set(Context c, String what, boolean on) { choice(c).edit().putBoolean(what, on).apply(); }
 
+    /** Words somebody told the app, one in each line. */
+    static String mine(Context c) { return choice(c).getString("mine", ""); }
+    static void tell(Context c, String words) { choice(c).edit().putString("mine", words).apply(); }
+
     static String title(Context c) { String now = chosen(c); return now.isEmpty() ? "Automatic" : of(now).own; }
 
     /** Fetches a language and lays it out for use. Takes a while: not for the main thread. */

@@ -46,6 +46,23 @@ fn lay_out(folder: str, size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.
     }
 }
 
+/// Tells this desk words to look out for, one in each line: names, places, words of a trade.
+@export("asr_words") pub fn words(desk: u64, told: [u8]) {
+    provide { std.sys.Host } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return }
+        d.voice.learn(std.text.from_utf8_slice(told) ?? "")
+        let _ = std.hot.try_box_put(desk, move d)
+    }
+}
+
+/// Lets go of a desk, its memory and its file.
+@export("asr_close") pub fn close(desk: u64) {
+    provide { std.sys.Host } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return }
+        d.voice.close()
+    }
+}
+
 /// Takes in sound, 16,000 samples a second, and writes the answer into `out` as JSON:
 /// {"open": the words that may still change, "from": where the words belong, "words": [[word, from, to], ...]}.
 /// The words take the place of those from number "from" on.

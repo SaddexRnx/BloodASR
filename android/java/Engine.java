@@ -48,6 +48,7 @@ final class Engine {
     private static native int prepare(String folder, int size);
     private static native long open(String folder, int size);
     private static native void begin(long desk, boolean live, boolean tidy);
+    private static native void words(long desk, byte[] told);
     /** what: 0 more will come, 1 the same from a microphone, 2 that was all. */
     private static native byte[] hear(long desk, short[] sound, int what);
     private static native byte[] which(long desk, String folder, short[] sound, String among, float least);
@@ -105,6 +106,7 @@ final class Engine {
             desk = desk(language);
             if (desk == 0) { fail(); return; }
             for (String l : among) desk(l);
+            words(desk, Languages.mine(c).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             begin(desk, live, live && Languages.is(c, "tidy", true));
             deciding = among.size() > 1;
         });
@@ -228,6 +230,7 @@ final class Engine {
         language = code;
         c.getSharedPreferences("choice", 0).edit().putString("last", language).apply();
         desk = desk(language);
+        words(desk, Languages.mine(c).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         begin(desk, live, live && Languages.is(c, "tidy", true));
         base = words.size();
         fed = 0;

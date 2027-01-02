@@ -152,7 +152,7 @@ function with_language(go) {
 let base = 0;
 function begin(live) {
   words = []; open = ""; steady = shown = seconds = base = 0;
-  engine.postMessage({ begin: true, live, among: many() ? here : [], tidy: live && tidy ? 1 : 0 });
+  engine.postMessage({ begin: true, live, among: many() ? here : [], tidy: live && tidy ? 1 : 0, mine: $("mine").value });
 }
 
 function levels(x) { [...$("levels").children].forEach((bar, i) => { bar.style.height = `${4 + Math.min(1, Math.sqrt(x[i] ?? 0) * 2.2) * 30}px`; }); }
@@ -238,7 +238,7 @@ function mark() {
 
 $("speak").onclick = () => {
   if (state === "live") { state = "ending"; stop_mic(); $("clock").textContent = "One moment"; look(); engine.postMessage({ sound: new Int16Array(0), what: 2 }); return; }
-  if (state === "file") { engine.postMessage({ begin: true, live: false, among: [], tidy: 0 }); state = "idle"; show(); return; }
+  if (state === "file") { engine.postMessage({ begin: true, live: false, among: [], tidy: 0, mine: $("mine").value }); state = "idle"; show(); return; }
   with_language(speak);
 };
 $("open").onclick = () => $("file").click();
@@ -333,6 +333,8 @@ $("settings").onclick = () => { $("seek").value = ""; languages(); $("sheet").sh
 $("done").onclick = () => $("sheet").close();
 $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
 $("tidy").checked = tidy;
+$("mine").value = store.get("mine") ?? "";
+$("mine").oninput = () => store.set("mine", $("mine").value);
 $("tidy").onchange = () => { tidy = $("tidy").checked; store.set("tidy", tidy ? "1" : "0"); };
 
 function list_earlier() {

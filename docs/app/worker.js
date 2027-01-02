@@ -6,7 +6,7 @@ let engine, desk = 0n, files = {}, open_files = [], waiting = [], busy = false;
 /// Languages that are open: code to { desk, n }.
 const here = {};
 /// While it is not known which language is spoken: the sound since then, and how much speech was asked about.
-let held = null, asked = 0, among = [], tail = new Int16Array(0), tidy = 0, now = "", live = false;
+let held = null, asked = 0, among = [], tail = new Int16Array(0), tidy = 0, now = "", live = false, mine = "";
 
 const bytes = () => new Uint8Array(engine.memory.buffer);
 const name_at = p => { const m = bytes(); let q = p; while (m[q]) q++; return new TextDecoder().decode(m.slice(p, q)); };
@@ -151,7 +151,7 @@ function follow(over) {
     // what was written stays; the other language begins with the sound that is held
     now = language;
     desk = here[now].desk;
-    engine.asr_begin(desk, live ? 1 : 0, tidy);
+    begin();
     postMessage({ turned: now });
     held.unshift(tail);
   }
@@ -165,6 +165,15 @@ function join(list) {
   size = 0;
   for (const s of list) { all.set(s, size); size += s.length; }
   return all;
+}
+
+/// Starts anew with the language at hand.
+function begin() {
+  const told = new TextEncoder().encode(mine), p = engine.blood_alloc(told.length || 1, 16) >>> 0;
+  bytes().set(told, p);
+  engine.asr_words(desk, p, told.length);
+  engine.blood_free(p, told.length || 1);
+  engine.asr_begin(desk, live ? 1 : 0, tidy);
 }
 
 /// Everything that came while the engine was at work is heard in one go.
@@ -205,11 +214,11 @@ onmessage = ({ data }) => {
       }
       if (data.begin) {
         waiting = [];
-        ({ live, among, tidy } = data);
+        ({ live, among, tidy, mine = "" } = data);
         held = among.length > 1 ? [] : null;
         asked = 0;
         tail = new Int16Array(0);
-        engine.asr_begin(desk, live ? 1 : 0, tidy);
+        begin();
       }
       if (data.sound) { waiting.push(data); later(); }
     } catch (e) { postMessage({ trouble: e.message === "fetch" || e instanceof TypeError ? "fetch" : "engine" }); }

@@ -48,6 +48,13 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jlong desk, jboolean live, jboolean tid
     asr_begin((uint64_t)desk, live ? 1 : 0, tidy ? 1 : 0);
 }
 
+JAVA(void, words)(JNIEnv *env, jclass c, jlong desk, jbyteArray told) {
+    jbyte *t = (*env)->GetByteArrayElements(env, told, NULL);
+    if (!t) return;
+    asr_words((uint64_t)desk, (const uint8_t *)t, (size_t)(*env)->GetArrayLength(env, told));
+    (*env)->ReleaseByteArrayElements(env, told, t, JNI_ABORT);
+}
+
 JAVA(jbyteArray, hear)(JNIEnv *env, jclass c, jlong desk, jshortArray sound, jint what) {
     uint8_t *out = malloc(ROOM);
     jshort *s = (*env)->GetShortArrayElements(env, sound, NULL);

@@ -95,6 +95,8 @@ pub fn main() -> u8 {
     0
 }
 
+/// Names, places and words of somebody's work, one in each line.
+fn words_path(folder: str) -> str { "$folder/words.txt" }
 fn settings_path(folder: str) -> str { "$folder/settings.txt" }
 
 fn State.open(folder: str) -> State needs { System, std.sys.Fs } {
@@ -273,6 +275,11 @@ fn State.act(mut s: State, act: Act, jobs: std.sync.Channel<Job>, signs: Signs) 
         .Tidy => {
             s.tidy = !s.tidy
             s.save()
+        }
+        .Words => {
+            let path = words_path(s.folder)
+            if !(try std.sys.Fs.stat(path)).is_ok() { let _ = try std.sys.Fs.write(path, std.bytes.of_str("")) }
+            System.open_text(path)
         }
         .Keys { choice } => {
             s.keys = choice

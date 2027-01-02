@@ -24,6 +24,7 @@ shareable extern service System {
     fn path(mut out: [u8]) -> i32 = "asr_path"
     fn folder(mut out: [u8]) -> i32 = "asr_folder"
     fn at_login(on: u32) = "asr_at_login"
+    fn open_text(path: [u8]) = "asr_open_text"
     fn is_at_login() -> u32 = "asr_is_at_login"
     fn time(mut parts: [u32]) = "asr_time"
     fn memory() -> u64 = "asr_memory"

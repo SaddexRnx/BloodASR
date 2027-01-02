@@ -33,6 +33,7 @@ void asr_ask_save(const uint8_t *name, size_t len);
 int32_t asr_path(uint8_t *out, size_t size);
 int32_t asr_folder(uint8_t *out, size_t size);
 void asr_at_login(uint32_t on);
+void asr_open_text(const uint8_t *path, size_t len);
 uint32_t asr_is_at_login(void);
 void asr_time(uint32_t *parts, size_t count);
 uint64_t asr_memory(void);

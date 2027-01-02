@@ -98,7 +98,7 @@ fn write_list(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.
     let t0 = std.perf.now_ns()
     let v = Voice.open(ready_place(Place.file(model)?)?)?
     // for tests: words to look out for, one in each line of a file
-    if std.sys.Env.var("BLOODASR_WORDS") is .Some(file) { v.learn(std.sys.Fs.read_text(file)?.lines()) }
+    if std.sys.Env.var("BLOODASR_WORDS") is .Some(file) { v.learn(std.sys.Fs.read_text(file)?) }
     let t1 = std.perf.now_ns()
     let (samples, busy) = (0u64, 0u64)
     for path in std.sys.Fs.read_text(list)?.lines() {

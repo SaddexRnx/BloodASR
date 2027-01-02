@@ -44,7 +44,7 @@
     open = "";
     const { language, here, tidy } = m.settings, many = !language && here.length > 1;
     waiting = async () => {
-      worker.postMessage({ begin: true, live: true, among: many ? here : [], tidy: tidy && m.go === "speak" ? 1 : 0 });
+      worker.postMessage({ begin: true, live: true, among: many ? here : [], tidy: tidy && m.go === "speak" ? 1 : 0, mine: m.settings.mine ?? "" });
       if (m.source === "page") { page?.postMessage({ on: true }); return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: m.go === "captions" ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: m.stream } } : { channelCount: 1, noiseSuppression: false, autoGainControl: true, echoCancellation: false } });

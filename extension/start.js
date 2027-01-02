@@ -51,6 +51,7 @@ function show() {
 
 $("seek").oninput = show;
 $("language").onchange = () => { language = $("language").value; api.storage.local.set({ language }); };
+$("mine").oninput = () => api.storage.local.set({ mine: $("mine").value });
 $("tidy").onchange = () => api.storage.local.set({ tidy: $("tidy").checked });
 
 async function microphone(ask) {
@@ -72,6 +73,6 @@ const usual = { speak: "Alt+S", captions: "Alt+C" };
   }
 });
 
-api.storage.local.get(["language", "tidy", "here"]).then(s => { language = s.language ?? ""; here = s.here ?? []; $("tidy").checked = s.tidy ?? true; show(); connect(); });
+api.storage.local.get(["language", "tidy", "here", "mine"]).then(s => { $("mine").value = s.mine ?? ""; language = s.language ?? ""; here = s.here ?? []; $("tidy").checked = s.tidy ?? true; show(); connect(); });
 // Firefox lets each page ask for the microphone itself
 if (api.offscreen) microphone(false); else $("microphone").hidden = true;

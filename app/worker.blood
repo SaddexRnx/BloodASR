@@ -53,9 +53,18 @@ fn work(jobs: std.sync.Channel<Job>, news: std.sync.Channel<News>, signs: Signs,
                 learn(folder, news, signs) catch { _ => { done = false } }
                 tell(news, .Learned { done })
             }
-            .Listen { among } => { if voice is .Some(_) { listen(mut voice, among, news, signs, folder) } else { tell(news, .Trouble { why: "Choose a language first." }) } }
-            .Write { path, among } => { if voice is .Some(_) { write_file(mut voice, path, among, news, signs, folder) } else { tell(news, .Trouble { why: "Choose a language first." }) } }
+            .Listen { among } => { teach(mut voice, folder); if voice is .Some(_) { listen(mut voice, among, news, signs, folder) } else { tell(news, .Trouble { why: "Choose a language first." }) } }
+            .Write { path, among } => { teach(mut voice, folder); if voice is .Some(_) { write_file(mut voice, path, among, news, signs, folder) } else { tell(news, .Trouble { why: "Choose a language first." }) } }
         }
+    }
+}
+
+/// The voice looks out for the words somebody wrote down.
+fn teach(mut voice: Option<asr.Voice>, folder: str) needs { std.sys.Fs } {
+    let now = std.mem.replace(mut voice, .None)
+    if move now is .Some(v) {
+        v.learn(std.sys.Fs.read_text(words_path(folder)) ?? "")
+        voice = .Some(move v)
     }
 }
 
@@ -178,6 +187,7 @@ fn turn(mut voice: Option<asr.Voice>, language: str, news: std.sync.Channel<News
     let next = open_voice(model_path(folder, language))?
     let old = std.mem.replace(mut voice, .Some(move next))
     if move old is .Some(v) { v.close() }
+    teach(mut voice, folder)
     tell(news, .Turned { language: language.clone() })
 }
 
@@ -225,7 +235,7 @@ fn listen(mut voice: Option<asr.Voice>, among: [str], news: std.sync.Channel<New
         if words.len() > 0 || open != last { tell(news, .Heard { words, open: open.clone() }) }
         last = open
         if over { break }
-        let _ = try std.tasks.sleep(std.time.millis(if known { 120 } else { 200 }))
+        let _ = try std.tasks.sleep(std.time.millis(if known { 50 } else { 200 }))
     }
     tell(news, .Said { seconds: samples.to_f32() / 16000.0, loud: loud.values })
 }

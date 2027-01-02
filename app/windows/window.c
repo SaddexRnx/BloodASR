@@ -363,6 +363,16 @@ int32_t asr_folder(uint8_t *out, size_t size) {
 }
 
 static const wchar_t LOGIN[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+// Opens a text in the program the person uses for that.
+void asr_open_text(const uint8_t *path, size_t len) {
+    wchar_t p[1100];
+    int n = MultiByteToWideChar(CP_UTF8, 0, (const char *)path, (int)len, p, 1099);
+    if (n <= 0) return;
+    p[n] = 0;
+    for (int i = 0; i < n; i++) if (p[i] == L'/') p[i] = L'\\';
+    ShellExecuteW(NULL, L"open", p, NULL, NULL, SW_SHOWNORMAL);
+}
+
 void asr_at_login(uint32_t on) {
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, LOGIN, 0, KEY_SET_VALUE, &k)) return;

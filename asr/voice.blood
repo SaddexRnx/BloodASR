@@ -34,8 +34,13 @@ pub fn Voice.open(place: Place) -> Voice needs { std.sys.Fs } fails { BadModel, 
     v
 }
 
-/// Tells the voice words to look out for: names, places, words of a trade.
-pub fn Voice.learn(mut v: Voice, words: [str]) { v.hints = Hints.new(v.pieces, words) }
+/// Tells the voice words to look out for: names, places, words of a trade. One in each line, 500 at most.
+pub fn Voice.learn(mut v: Voice, told: str) {
+    if told == v.hints.told { return }
+    let lines = told.replace("\r", "").split("\n")
+    v.hints = Hints.new(v.pieces, lines[0..std.num.min(lines.len(), 500)])
+    v.hints.told = told.clone()
+}
 
 /// Lets go of the model's file.
 pub fn Voice.close(move v: Voice) needs { std.sys.Fs } { v.model.close() }

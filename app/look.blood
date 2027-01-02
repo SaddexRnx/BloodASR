@@ -16,7 +16,7 @@ const SIDE: f32 = 236.0
 
 /// What a click does.
 @derive(Copy, Eq)
-enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Settings, Language { at: u64 }, Keys { choice: u32 }, AtLogin, Play, Quiet, Seek, Para { at: u64 }, Auto, Tidy, Small, Big, Hide, Stop, StopFile }
+enum Act { Nothing, Speak, Open, Pick { note: u64 }, Copy, Save, Delete, Settings, Language { at: u64 }, Keys { choice: u32 }, AtLogin, Play, Quiet, Seek, Para { at: u64 }, Auto, Tidy, Words, Small, Big, Hide, Stop, StopFile }
 
 /// A place that can be clicked.
 struct Spot { x: f32, y: f32, w: f32, h: f32, act: Act }
