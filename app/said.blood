@@ -1,0 +1,206 @@
+namespace app
+
+// "On Friday, no wait, Thursday" means Thursday. Where somebody puts right what they just said, only what they
+// meant is kept. Where it is not clear how much they take back, every word stays as it was said.
+
+/// What people say before they put something right, and how sure a sign of it that is.
+@derive(Copy)
+enum Sign { Strong, Weak, Erase }
+
+fn signs_of(language: str, sign: Sign) -> Vec<str> {
+    match (language, sign) {
+        ("en", .Strong) => ["no wait sorry", "no i mean", "no i meant", "no wait", "wait no", "no sorry", "sorry no", "i meant", "or rather", "make that"]
+        ("en", .Weak) => ["sorry i mean", "no way", "i mean", "sorry", "actually", "no"]
+        ("en", .Erase) => ["scratch that", "strike that", "delete that"]
+        ("ar", .Strong) => ["لا قصدي", "لا أقصد", "لا اقصد", "لا عفوا", "لا آسف", "قصدي"]
+        ("ar", .Weak) => ["أقصد", "اقصد", "عفوا", "آسف", "لا"]
+        ("ar", .Erase) => ["امسح هذا", "امسح ذلك"]
+        ("fr", .Strong) => ["non attends", "non attendez", "non pardon", "pardon non", "enfin non", "non je veux dire", "je voulais dire"]
+        ("fr", .Weak) => ["je veux dire", "pardon", "non"]
+        ("fr", .Erase) => ["efface ça", "effacez ça"]
+        _ => []
+    }
+}
+
+/// Words of one kind: one of them can only take the place of another.
+fn kinds_of(language: str) -> Vec<str> {
+    match language {
+        "en" => [
+            " monday tuesday wednesday thursday friday saturday sunday today tomorrow tonight yesterday "
+            " january february march april may june july august september october november december "
+            " zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand noon midnight "
+        ]
+        "ar" => [
+            " السبت الأحد الاحد الاثنين الإثنين الثلاثاء الأربعاء الاربعاء الخميس الجمعة اليوم غدا أمس "
+            " يناير فبراير مارس أبريل ابريل مايو يونيو يوليو أغسطس اغسطس سبتمبر أكتوبر اكتوبر نوفمبر ديسمبر جانفي فيفري أفريل ماي جوان جويلية أوت "
+            " واحد اثنان اثنين ثلاثة أربعة اربعة خمسة ستة سبعة ثمانية تسعة عشرة عشرون عشرين ثلاثون ثلاثين أربعون أربعين خمسون خمسين الواحدة الثانية الثالثة الرابعة الخامسة السادسة السابعة الثامنة التاسعة العاشرة "
+        ]
+        "fr" => [
+            " lundi mardi mercredi jeudi vendredi samedi dimanche aujourd'hui demain hier "
+            " janvier février mars avril mai juin juillet août septembre octobre novembre décembre "
+            " zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize vingt trente quarante cinquante soixante cent mille midi minuit "
+        ]
+        _ => []
+    }
+}
+
+/// Words after "no wait" that go on with it: "no wait a minute" puts nothing right.
+const GOES_ON: str = " a for until till please here there what why how that i you he she we they it is "
+/// How many words back somebody can begin anew.
+const BACK: u64 = 8
+
+fn kind_of(w: str, language: str) -> i64 {
+    if w.len() == 0 { return -1 }
+    let first = w.byte(0)
+    if first >= 48 && first <= 57 { return 2 }
+    let all = kinds_of(language)
+    for i in 0..all.len() { if all[i].contains(" $w ") { return i.to_i64() } }
+    -1
+}
+
+/// How many words from `at` on are one of these signs.
+fn sign_at(words: [str], at: u64, signs: [str]) -> u64 {
+    for s in signs {
+        let parts = s.split(" ")
+        if at + parts.len() > words.len() { continue }
+        let same = true
+        for i in 0..parts.len() { if words[at + i] != parts[i] { same = false } }
+        if same { return parts.len() }
+    }
+    0
+}
+
+fn marked(w: str) -> bool { asr.ends_sentence(w) || w.ends_with(",") || w.ends_with("،") }
+
+/// Keeps what was meant. Words before number `low` are written already and cannot change.
+fn keep_meant(mut all: Vec<asr.Word>, low: u64, language: str) {
+    if signs_of(language, .Strong).len() == 0 { return }
+    let at = low + 1
+    let words = [bare(w.text) for w in all]
+    while at < all.len() {
+        // some were taken out
+        if words.len() != all.len() { words = [bare(w.text) for w in all] }
+        let (sign, n) = (Sign.Erase, sign_at(words, at, signs_of(language, .Erase)))
+        if n == 0 {
+            sign = .Strong
+            n = sign_at(words, at, signs_of(language, .Strong))
+        }
+        if n == 0 {
+            sign = .Weak
+            n = sign_at(words, at, signs_of(language, .Weak))
+        }
+        if n == 0 { at += 1; continue }
+        let next = at + n
+        let start = at - 1
+        while start > low && !asr.ends_sentence(all[start - 1].text) { start -= 1 }
+        if sign is .Erase {
+            let large = start < all.len() && is_large(all[start].text)
+            drop_words(mut all, start, next)
+            if large && start < all.len() { all[start].text = with_large_start(all[start].text) }
+            at = std.num.max(start, low + 1)
+            continue
+        }
+        // the rest may still come
+        if next >= all.len() { return }
+        // "Is it Friday? No, Thursday." is an answer
+        if all[at - 1].text.ends_with("?") || all[at - 1].text.ends_with("؟") || all[next - 1].text.ends_with("?") { at = next; continue }
+        let end = next
+        while end + 1 < all.len() && !asr.ends_sentence(all[end].text) { end += 1 }
+        let count = end + 1 - next
+        let back = std.num.max(start, at.saturating_sub(BACK))
+        let kind = kind_of(words[next], language)
+        let sure = sign is .Strong || marked(all[at - 1].text) || marked(all[next - 1].text) || (kind >= 0 && kind_of(words[at - 1], language) == kind)
+        // "at five, no wait, at six": begins anew from a word that was said before
+        let from = at
+        if sign is .Strong && kind < 0 {
+            let i = at
+            while i > back { i -= 1; if words[i] == words[next] { from = i; break } }
+        }
+        if from == at && kind >= 0 && sure {
+            let i = at
+            while i > std.num.max(back, at.saturating_sub(4)) {
+                i -= 1
+                if kind_of(words[i], language) != kind { continue }
+                if i + 1 == at || (next + 1 < all.len() && words[i + 1] == words[next + 1]) { from = i } else {
+                    // "on Friday at five, no wait, Thursday": one word takes the place of one
+                    if count == 1 {
+                        let mark = if marked(all[i].text) { all[i].text[all[i].text.len() - 1..all[i].text.len()].clone() } else { "" }
+                        let last = all[next].text.clone()
+                        all[i].text = "${without_end(last)}$mark"
+                        if asr.ends_sentence(last) { all[at - 1].text = "${without_end(all[at - 1].text)}${last[without_end(last).len()..last.len()]}" } else { all[at - 1].text = without_end(all[at - 1].text) }
+                        drop_words(mut all, at, next + 1)
+                        from = all.len() + 1
+                    }
+                }
+                break
+            }
+            if from > all.len() { continue }
+        }
+        // "call Ahmed, no wait, Karim"
+        if from == at && sign is .Strong && kind < 0 && count == 1 && at - 1 > start && is_large(all[at - 1].text) == is_large(all[next].text) && !GOES_ON.contains(" ${words[next]} ") && !small_words_of(language).contains(" ${words[at - 1]} ") { from = at - 1 }
+        if from == at { at = next; continue }
+        if from == start && is_large(all[from].text) { all[next].text = with_large_start(all[next].text) }
+        drop_words(mut all, from, next)
+        at = std.num.max(from, low + 1)
+    }
+}
+
+fn is_large(w: str) -> bool { w != w.lower() }
+
+/// A word without the mark at its end.
+fn without_end(w: str) -> str {
+    for mark in [".", ",", "!", "?", "…", "،", "؟", "。"] { if w.ends_with(mark) { return w[0..w.len() - mark.len()].clone() } }
+    w.clone()
+}
+
+fn drop_words(mut all: Vec<asr.Word>, from: u64, to: u64) {
+    let rest = [asr.Word { text: all[i].text.clone(), from: all[i].from, to: all[i].to } for i in to..all.len()]
+    while all.len() > from { let _ = try all.pop() }
+    for w in move rest { all.push(w) }
+}
+
+fn meant(text: str, language: str) -> str {
+    let all = [asr.Word { text: t.clone(), from: 0.0, to: 0.0 } for t in text.split(" ")]
+    keep_meant(mut all, 0, language)
+    asr.as_text(all)
+}
+
+test "what was put right is written right" {
+    for (said, wanted) in [
+        ("Let's meet on Friday, no wait, Thursday.", "Let's meet on Thursday.")
+        ("Let's meet on Friday, no, Thursday.", "Let's meet on Thursday.")
+        ("Let's meet on Friday No Thursday.", "Let's meet on Thursday.")
+        ("See you on Friday. No, Thursday.", "See you on Thursday.")
+        ("Come at five, no wait, at six.", "Come at six.")
+        ("Come at 5 pm, sorry, 6 pm.", "Come at 6 pm.")
+        ("I need two, no, three tickets.", "I need three tickets.")
+        ("Let's meet on Friday at five, no wait, Thursday.", "Let's meet on Thursday at five.")
+        ("I like the cat, no I mean the dog.", "I like the dog.")
+        ("Please call Ahmed, no wait, Karim.", "Please call Karim.")
+        ("This is wrong, scratch that. We start today.", "We start today.")
+        ("Friday, no wait, Thursday is better.", "Thursday is better.")
+    ] { assert meant(said, "en") == wanted }
+    assert meant("نلتقي يوم الجمعة، لا قصدي يوم الخميس.", "ar") == "نلتقي يوم الخميس."
+    assert meant("الاجتماع غدا، لا، اليوم.", "ar") == "الاجتماع اليوم."
+    assert meant("On se voit lundi, non, mardi.", "fr") == "On se voit mardi."
+}
+
+test "what was not put right stays as it was said" {
+    for said in [
+        "I told him no I can't."
+        "I told him, no, I can't."
+        "Is it Friday? No, Thursday."
+        "Oh no, wait for me."
+        "No, no, very very good."
+        "I said no wait please."
+        "I am sorry for the two of them."
+        "We have no time on Friday."
+        "I actually like it."
+        "There is no Thursday train on Friday."
+        "I mean it."
+        "He came on Friday, no wait"
+    ] { assert meant(said, "en") == said }
+    assert meant("لا أعرف متى يأتي.", "ar") == "لا أعرف متى يأتي."
+    assert meant("هذا لا يكفي اليوم.", "ar") == "هذا لا يكفي اليوم."
+    assert meant("Je ne sais pas, non, merci.", "fr") == "Je ne sais pas, non, merci."
+}

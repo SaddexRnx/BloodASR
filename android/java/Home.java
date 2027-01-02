@@ -308,7 +308,7 @@ public final class Home extends Activity {
             in.addView(language(l, l.name.equals(l.own) ? "" : l.name, R.drawable.get, l.code.equals(fetching) ? share >= 1 ? "Making it ready" : Math.round(share * 100) + "%" : "", () -> get(l)));
         }
         in.addView(look.text("More", 15, look.bold, look.ink), look.at(-1, 0, 0, 20, 26, 20, 10));
-        in.addView(option("Leave out “um”", "And words said twice by mistake", Languages.is(this, "tidy", true), true, on -> Languages.set(this, "tidy", on)));
+        in.addView(option("Leave out “um”", "And write only “Thursday” for “Friday, no wait, Thursday”", Languages.is(this, "tidy", true), true, on -> Languages.set(this, "tidy", on)));
         in.addView(option("Listen at once", "When you open the keyboard, without pressing Speak", Languages.is(this, "at once", false), true, on -> Languages.set(this, "at once", on)), look.at(-1, 0, 0, 0, 8, 0, 28));
         show(all, languagesAgain);
     }

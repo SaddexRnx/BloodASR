@@ -8,7 +8,7 @@ namespace web
 /// Bytes of the file that tells languages apart.
 const FINDER: u64 = 4443098
 
-/// `tidy` leaves out "um" and words said twice by mistake.
+/// `tidy` leaves out "um", words said twice by mistake, and what somebody takes back.
 struct Desk { voice: asr.Voice, take: asr.Take, tidy: bool, all: Vec<asr.Word> }
 
 /// Lays the fetched language of `size` bytes out for use in file `n`. Returns its size there, 0 if it is damaged.
@@ -59,7 +59,12 @@ fn lay_out(folder: str, size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.
         if made is .Some((words, _)) {
             // tidying may change the word before
             if d.tidy && words.len() > 0 { from = from.saturating_sub(1) }
-            if d.tidy { app.add_tidy(mut d.all, words, d.voice.language) } else { for w in words { d.all.push(asr.Word { text: w.text.clone(), from: w.from, to: w.to }) } }
+            if d.tidy {
+                let before = d.all.len()
+                app.add_tidy(mut d.all, words, d.voice.language)
+                // the words before may be in somebody's text already
+                app.keep_meant(mut d.all, before, d.voice.language)
+            } else { for w in words { d.all.push(asr.Word { text: w.text.clone(), from: w.from, to: w.to }) } }
         }
         let text = if made is .Some((_, open)) { as_json(d.all[std.num.min(from, d.all.len())..d.all.len()], from, open) } else { "" }
         let _ = std.hot.try_box_put(desk, move d)

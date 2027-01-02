@@ -248,7 +248,7 @@ fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs 
         y += 44.0
         p.canvas.write(x, y, room, "A short press keeps listening until you press again.", Ink { size: 14.0, color: SOFT })
         y += 40.0
-        p.switch(x, y, s.tidy, "Leave out \"um\" and words said twice by mistake", .Tidy)
+        p.switch(x, y, s.tidy, "Leave out \"um\", and write only \"Thursday\" for \"Friday, no wait, Thursday\"", .Tidy)
         y += 40.0
         p.switch(x, y, System.is_at_login() == 1, "Start with Windows", .AtLogin)
         y += 48.0
