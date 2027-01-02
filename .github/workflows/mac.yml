@@ -8,7 +8,10 @@ permissions:
   contents: read
 jobs:
   app:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-14, macos-15, macos-26] }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -26,7 +29,7 @@ jobs:
       - name: Pack
         run: cd /tmp/out && ditto -c -k --keepParent BloodASR.app BloodASR-mac.zip && ls -l
       - uses: actions/upload-artifact@v4
-        with: { name: BloodASR-mac, path: /tmp/out/BloodASR-mac.zip }
+        with: { name: "BloodASR-${{ matrix.mac }}", path: /tmp/out/BloodASR-mac.zip }
       - name: Write down recordings
         run: |
           mkdir -p /tmp/pictures
@@ -78,4 +81,4 @@ jobs:
           grep -q "tiny particles called atoms" /tmp/typed.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: pictures, path: /tmp/pictures }
+        with: { name: "pictures-${{ matrix.mac }}", path: /tmp/pictures }
