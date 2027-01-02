@@ -31,3 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" out/* --clobber
+      # until its files are there, a release stays a pre-release, so that the links to the latest one keep working
+      - run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

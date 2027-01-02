@@ -83,8 +83,8 @@ Google Docs, draw their text themselves and may not take the words. In Firefox s
   four times faster than without. On older phones the words may come late.
 
 Open the file and allow the installation: Android warns about it, because it does not come from the Play Store. Then the app
-shows how to turn on the keyboard. SHA-256 of version 0.4.0:
-`d4c9b9114de45c164bcd6a24f9edbbaba90b90842e21c70d1e277e41310302fb`
+shows how to turn on the keyboard. SHA-256 of version 0.5.0:
+`0cc95354f156c3823dc5220b995e5ede9f83cf6ab6aca65806b1323b51150f02`
 
 ### How to use the keyboard
 
@@ -214,32 +214,77 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 
 | Language | TinyASR (Rust) | BloodASR |
 |---|--:|--:|
+| Afrikaans | 19.2 | 17.7 |
+| Amharic | 17.9 | 17.9 |
 | Arabic | 5.8 | 5.8 |
+| Armenian | 7.8 | 7.4 |
+| Assamese | 20.6 | 20.4 |
 | Azerbaijani | 9.6 | 8.9 |
+| Belarusian | 12.9 | 10.5 |
+| Bengali | 13.2 | 13.4 |
+| Bosnian | 7.6 | 7.1 |
+| Bulgarian | 8.1 | 8.2 |
+| Burmese | 6.1 | 6.2 |
+| Cantonese | 11.9 | 10.8 |
 | Chinese | 9.6 | 9.6 |
+| Croatian | 8.3 | 8.1 |
 | Czech | 8.8 | 8.9 |
+| Danish | 16.8 | 15.0 |
+| Dutch | 12.6 | 12.4 |
 | English | 8.1 | 7.9 |
+| Estonian | 11.3 | 11.3 |
+| Finnish | 8.6 | 8.3 |
 | French | 9.4 | 8.8 |
+| Georgian | 13.9 | 13.5 |
 | German | 8.1 | 8.1 |
+| Greek | 10.7 | 10.7 |
+| Gujarati | 18.8 | 18.8 |
+| Hebrew | 21.9 | 22.1 |
 | Hindi | 12.2 | 12.2 |
+| Hungarian | 13.2 | 13.3 |
+| Icelandic | 10.7 | 10.2 |
 | Indonesian | 5.4 | 5.4 |
 | Italian | 5.0 | 5.0 |
+| Japanese | 7.3 | 7.3 |
+| Kannada | 16.6 | 16.1 |
+| Kazakh | 9.8 | 8.6 |
 | Khmer | 7.9 | 8.2 |
+| Korean | 4.8 | 4.8 |
+| Kurdish (Sorani) | 30.7 | 30.7 |
+| Kyrgyz | 11.0 | 10.8 |
+| Lao | 13.0 | 11.3 |
+| Latvian | 6.0 | 6.1 |
+| Lithuanian | 10.2 | 10.4 |
+| Macedonian | 6.7 | 6.7 |
 | Malay | 8.0 | 8.2 |
+| Malayalam | 16.9 | 17.0 |
 | Marathi | 19.5 | 19.7 |
+| Mongolian | 13.5 | 12.4 |
+| Norwegian | 12.6 | 10.1 |
+| Odia | 22.0 | 21.8 |
 | Persian | 9.3 | 9.1 |
 | Polish | 8.1 | 8.2 |
 | Portuguese | 6.9 | 6.9 |
+| Punjabi | 17.1 | 17.8 |
+| Romanian | 11.4 | 11.5 |
 | Russian | 6.8 | 6.1 |
+| Serbian | 5.7 | 5.7 |
 | Slovak | 5.2 | 5.1 |
+| Slovenian | 12.9 | 13.2 |
 | Spanish | 5.4 | 4.9 |
+| Swedish | 14.9 | 14.7 |
+| Tajik | 11.1 | 11.1 |
+| Tamil | 28.6 | 30.4 |
+| Telugu | 19.3 | 19.2 |
+| Thai | 11.6 | 8.5 |
 | Turkish | 6.9 | 6.7 |
 | Ukrainian | 7.2 | 7.2 |
 | Urdu | 14.3 | 14.5 |
 | Uzbek | not measured | 9.4 |
+| Vietnamese | 6.2 | 6.1 |
 
-Arabic, English, Hindi and Turkish were tested on all 418 to 743 recordings, the others on 55 to 95 each, so half a point
-there means little. Chinese and Khmer are counted in letters.
+Arabic, English, Hindi and Turkish were tested on all 418 to 743 recordings, the others on 46 to 95 each, so a point
+there means little. Chinese, Cantonese, Japanese, Korean, Thai, Lao, Burmese and Khmer are counted in letters.
 
 </details>
 
@@ -247,6 +292,7 @@ there means little. Chinese and Khmer are counted in letters.
 
 | | |
 |---|---|
+| **Two kinds of network** | 23 languages use one called Zipformer, and the 45 that came with version 0.5 use Zapformer. Both are written in Blood here. |
 | **The model stays on the disk** | Each step reads the weights it needs, 1 MB at most, uses them and lets them go. This costs about 3 % of the time. |
 | **Attention stays near** | Each moment of the sound is compared with what is near it, and shares close to zero are not kept. |
 | **No sentence goes missing** | Where somebody speaks and no word comes out, that stretch is heard a second time. |
