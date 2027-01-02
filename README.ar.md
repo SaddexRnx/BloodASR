@@ -12,7 +12,9 @@
 
 [الموقع](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [تطبيق الويب](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [التحميل](#التحميل) &nbsp;|&nbsp; [القياسات](#القياسات)
 
-<a href="https://bloodasr.sdxrnx.xyz"><img src="docs/languages-ar.webp" alt="75 لغة الآن، منها 52 لغة جديدة مثل الكورية والصربية والفيتنامية واليابانية. رسوم لبرنامج BloodASR على ويندوز وفي المتصفح وعلى أندرويد ولينكس وكتطبيق ويب" width="100%"></a>
+<a href="https://bloodasr.sdxrnx.xyz/video-ar.mp4"><img src="docs/video-ar.webp" alt="الإصدار 0.5 من BloodASR في دقيقة: 75 لغة، على ويندوز وأندرويد ولينكس وفي المتصفح وكإضافة" width="100%"></a>
+
+[شاهده مع الصوت](https://bloodasr.sdxrnx.xyz/video-ar.mp4)
 
 </div>
 
@@ -35,6 +37,8 @@
 
 - **52 لغة جديدة، و75 لغة في المجموع:** الكورية واليابانية والفيتنامية والصربية والهولندية واليونانية وغيرها.
 - **خانة بحث** عن اللغات في تطبيق الويب وفي إضافة المتصفح.
+
+<a href="https://bloodasr.sdxrnx.xyz"><img src="docs/languages-ar.webp" alt="75 لغة الآن، منها 52 لغة جديدة مثل الكورية والصربية والفيتنامية واليابانية. رسوم لبرنامج BloodASR على ويندوز وفي المتصفح وعلى أندرويد ولينكس وكتطبيق ويب" width="100%"></a>
 
 ## التحميل
 
