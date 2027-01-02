@@ -14,10 +14,6 @@
 
 <br>
 
-<a href="https://bloodasr.sdxrnx.xyz/video-en.mp4"><img src="docs/video-en.webp" alt="BloodASR in 28 seconds: hold two keys and talk, drop in a video to get subtitles, on Windows, in the browser, on Android and Linux" width="560"></a>
-
-[Watch it with sound](https://bloodasr.sdxrnx.xyz/video-en.mp4)
-
 </div>
 
 <br>
@@ -35,10 +31,6 @@ and your sound is sent nowhere.
 
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
-
-<div align="center"><img src="docs/everywhere.webp" alt="BloodASR on Windows, in the browser, on Android and on Linux" width="100%"></div>
-
-The video and this drawing are from version 0.3, which had 23 languages. The windows are drawn and look a little different in the apps.
 
 ## New: a browser extension
 

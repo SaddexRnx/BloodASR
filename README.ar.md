@@ -14,10 +14,6 @@
 
 <br>
 
-<a href="https://bloodasr.sdxrnx.xyz/video-ar.mp4"><img src="docs/video-ar.webp" alt="فيديو يشرح BloodASR في 77 ثانية" width="800"></a>
-
-[شاهده مع الصوت](https://bloodasr.sdxrnx.xyz/video-ar.mp4)
-
 </div>
 
 <div dir="rtl">
@@ -34,8 +30,6 @@
 - **خفيف.** يأخذ تطبيق ويندوز من 10 إلى 14 ميغابايت من الذاكرة وهو يستمع على حاسوب قديم وضعيف، ولا يحتاج إلى بطاقة رسومات.
 
 كُتب المحرك من الصفر بلغة [Blood](https://github.com/anomalyco/blood)، ويشغّل نماذج الكلام التي نشرتها تيليجرام باسم [TinyASR](https://github.com/dkaraush/tinyasr).
-
-صُنع الفيديو مع النسخة 0.3، وكانت فيها 23 لغة.
 
 ## التحميل
 
