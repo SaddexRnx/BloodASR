@@ -28,15 +28,18 @@ fn draw(mut s: State, mut p: Page, all: bool) needs { System } {
             if s.file.is_some() || s.picked.len() > 0 { draw_note(mut s, mut p, x, room, high) } else { draw_empty(s, mut p, x, room, high) }
         }
     }
-    p.corner(wide)
+    if !is_mac() { p.corner(wide) }
     System.present(MAIN, p.canvas.pixels, w, h)
 }
 
 fn draw_side(mut s: State, mut p: Page, high: f32) needs { System } {
     p.canvas.fill(0.0, 0.0, SIDE, high, 0.0, PALE)
     p.canvas.fill(SIDE - 1.0, 0.0, 1.0, high, 0.0, LINE)
-    p.mark(18.0, 16.0, 15.0, RED, INK)
-    p.canvas.write(52.0, 12.0, 160.0, "BloodASR", Ink { size: 15.0, bold: true })
+    // a Mac has its three buttons there
+    let left = if is_mac() { 66.0f32 } else { 0.0 }
+    let up = if is_mac() { 7.0f32 } else { 0.0 }
+    p.mark(18.0 + left, 16.0 - up, 15.0, RED, INK)
+    p.canvas.write(52.0 + left, 12.0 - up, 160.0, "BloodASR", Ink { size: 15.0, bold: true })
     if s.hearing == Hearing.NewNote { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Stop", .Red, .Stop) } else { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Speak", .Red, .Speak) }
     p.button(12.0, 100.0, SIDE - 25.0, 40.0, "Open a file", .Framed, .Open)
 
@@ -85,7 +88,7 @@ fn draw_empty(s: State, mut p: Page, x: f32, room: f32, high: f32) needs { Syste
         p.canvas.write(x, y + 60.0, room, s.message, Ink { size: 16.0, color: SOFT, middle: true })
         return
     }
-    p.canvas.write(x, y, room, "Hold ${KEY_NAMES[s.keys.to_u64()]} and speak", Ink { size: 30.0, bold: true, middle: true })
+    p.canvas.write(x, y, room, "Hold ${key_name(s.keys.to_u64())} and speak", Ink { size: 30.0, bold: true, middle: true })
     p.canvas.write(x + room * 0.1, y + 60.0, room * 0.8, "Let go, and the words are written in the program in front. Or drop a recording or a video here.", Ink { size: 16.0, color: SOFT, middle: true })
     if s.message.len() > 0 { p.canvas.write(x, y + 130.0, room, s.message, Ink { size: 15.0, color: RED, middle: true }) }
 }
@@ -241,8 +244,8 @@ fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs 
         let kx = x
         for i in 0..KEY_NAMES.len() {
             let on = i.to_u32() == s.keys
-            let w = p.width_of(KEY_NAMES[i], 15.0, true) + 34.0
-            p.button(kx, y, w, 36.0, KEY_NAMES[i], if on { .Red } else { .Framed }, .Keys { choice: i.to_u32() })
+            let w = p.width_of(key_name(i), 15.0, true) + 34.0
+            p.button(kx, y, w, 36.0, key_name(i), if on { .Red } else { .Framed }, .Keys { choice: i.to_u32() })
             kx += w + 8.0
         }
         y += 44.0
@@ -254,7 +257,7 @@ fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs 
         p.button(x, y, 126.0, 36.0, "Your words", .Framed, .Words)
         p.canvas.write(x + 140.0, y + 7.0, room - 140.0, "Names and places to hear better, one in each line", Ink { size: 14.0, color: SOFT, one_line: true })
         y += 52.0
-        p.switch(x, y, System.is_at_login() == 1, "Start with Windows", .AtLogin)
+        p.switch(x, y, System.is_at_login() == 1, if is_mac() { "Start when I log in" } else { "Start with Windows" }, .AtLogin)
         y += 48.0
         p.canvas.write(x, y, room, "Version $VERSION, build ${System.build()}, using ${System.memory() / 1048576} MB of memory", Ink { size: 13.0, color: SOFT })
         y += 40.0

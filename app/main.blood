@@ -7,6 +7,9 @@ namespace app
 
 const VERSION: str = "0.5.0"
 const KEY_NAMES: [str; 3] = ["Ctrl + Win", "Right Ctrl", "F8"]
+const MAC_KEY_NAMES: [str; 3] = ["Control + Option", "Right Command", "F8"]
+
+fn key_name(i: u64) -> str { if is_mac() { MAC_KEY_NAMES[i] } else { KEY_NAMES[i] } }
 const LEVELS: u64 = 16
 /// Keys held for less than this start and stop the microphone, instead of having to stay down.
 const TAP: u64 = 350_000_000
@@ -363,7 +366,7 @@ fn State.speak(mut s: State, jobs: std.sync.Channel<Job>, signs: Signs, what: He
     }
     let mic = System.mic_open()
     if mic != 1 {
-        s.message = if mic == 0 { "No microphone was found." } else { "Windows does not let the app use the microphone. See Privacy, Microphone in the settings of Windows." }
+        s.message = if mic == 0 { "No microphone was found." } else { if mic == -2 { "Allow the microphone, then press again." } else { if is_mac() { "The Mac does not let the app use the microphone. See Privacy & Security, Microphone in the System Settings." } else { "Windows does not let the app use the microphone. See Privacy, Microphone in the settings of Windows." } } }
         System.show(MAIN, 1)
         return
     }

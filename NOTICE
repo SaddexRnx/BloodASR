@@ -13,6 +13,8 @@ The released programs contain parts of others:
   models/languages.bin.
 - Silero VAD (https://github.com/snakers4/silero-vad), which finds where somebody speaks. MIT License,
   Copyright (c) 2020-present Silero Team. Its text is in THIRD-PARTY.md.
+- MIC (https://github.com/anartz/drivers-de-microfono-en-blood), by anartz, under the MIT License: app/mac/sound.m
+  follows how it asks a Mac for the microphone.
 
 The website, the browser extension and the Android app use the typeface Onest (docs/fonts/LICENSE). The voices in the demo and the tests are from
 FLEURS (https://huggingface.co/datasets/google/fleurs, CC BY 4.0).

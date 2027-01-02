@@ -1,0 +1,84 @@
+# Builds the Mac app and uses it on a real Mac: a recording, and a voice from a microphone into another program.
+name: mac
+on:
+  push:
+    paths: ["app/**", "asr/**", "tools/*mac*", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26, macos-latest] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o install.sh
+          sh install.sh --version 0.0.26
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q fonttools brotli
+          echo "/tmp/v/bin" >> "$GITHUB_PATH"
+          sysctl -n machdep.cpu.brand_string hw.ncpu; sw_vers
+      - name: Build
+        run: tools/build-mac.sh /tmp/out
+      - name: Pack
+        run: cd /tmp/out && ditto -c -k --keepParent BloodASR.app BloodASR-mac.zip && ls -l
+      - uses: actions/upload-artifact@v4
+        with: { name: "BloodASR-${{ matrix.mac }}", path: /tmp/out/BloodASR-mac.zip }
+      - name: Write down recordings
+        run: |
+          mkdir -p /tmp/pictures
+          try() {
+            mkdir -p /tmp/$1; printf "language=$1\nkeys=0\n" > /tmp/$1/settings.txt
+            BLOODASR_FOLDER=/tmp/$1 /tmp/out/BloodASR.app/Contents/MacOS/BloodASR "$PWD/$2" > /tmp/$1.log 2>&1 &
+            for i in $(seq 90); do ls /tmp/$1/notes/*.txt >/dev/null 2>&1 && break; sleep 1; done
+            sleep 3
+            screencapture -x /tmp/pictures/$1.png || true
+            footprint -p BloodASR 2>/dev/null | head -4 || true
+            cat /tmp/$1.log /tmp/$1/notes/*.txt
+            pkill -x BloodASR || true
+            sleep 1
+            grep -q "$3" /tmp/$1/notes/*.txt
+          }
+          try ar bench/arabic.m4a "التعلم"
+          try en bench/atoms.wav "atoms"
+      - name: A microphone that plays what we want
+        run: |
+          brew install --quiet blackhole-2ch switchaudio-osx
+          sudo killall coreaudiod || true
+          sleep 4
+          SwitchAudioSource -a
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+      - name: Say yes to the two questions of the Mac
+        run: |
+          yes_to() { sudo sqlite3 "$1/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$2', 'xyz.sdxrnx.bloodasr', 0, 2, 4, 1, 'UNUSED', 0);"; }
+          yes_to "$HOME" kTCCServiceMicrophone
+          yes_to "" kTCCServiceAccessibility
+          sudo killall tccd || true
+      - name: Speak into another program
+        run: |
+          swiftc tools/mac-hold.swift -o /tmp/hold
+          swiftc tools/mac-text.swift -o /tmp/text
+          open --env BLOODASR_FOLDER=/tmp/en /tmp/out/BloodASR.app
+          sleep 8
+          screencapture -x /tmp/pictures/open.png
+          /tmp/text /tmp/typed.txt &
+          sleep 3
+          /tmp/hold 9 &
+          sleep 1
+          (sleep 4; screencapture -x /tmp/pictures/speaking.png) &
+          afplay bench/atoms.wav
+          sleep 9
+          screencapture -x /tmp/pictures/typed.png
+          cat /tmp/typed.txt
+          footprint -p BloodASR 2>/dev/null | head -4 || true
+          grep -q "tiny particles called atoms" /tmp/typed.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.mac }}", path: /tmp/pictures }
