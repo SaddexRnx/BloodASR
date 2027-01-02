@@ -10,7 +10,7 @@
 
 **English** &nbsp;|&nbsp; [العربية](README.ar.md)
 
-[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Extension](#new-a-browser-extension) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
+[Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Extension](#the-browser-extension) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
 
 <a href="https://bloodasr.sdxrnx.xyz"><picture><source media="(max-width: 600px)" srcset="docs/languages-tall.webp"><img src="docs/languages.webp" alt="More languages, 75 in all: Korean, Serbian, Vietnamese, Japanese and 48 more are new. Drawings of BloodASR on Windows, in the browser, on Android, on Linux and as a web app" width="100%"></picture></a>
 
@@ -18,7 +18,7 @@
 
 <br>
 
-BloodASR writes down what you say, and what is said in your recordings and videos. There is nothing to install, no account,
+BloodASR writes down what you say, and what is said in your recordings and videos. It is free, there is no account,
 and your sound is sent nowhere.
 
 - **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
@@ -32,7 +32,14 @@ and your sound is sent nowhere.
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
-## New: a browser extension
+## New in 0.5
+
+- **52 more languages, 75 in all.** Korean, Japanese, Vietnamese, Serbian, Dutch, Greek, Hebrew, Thai and many more. Tamil,
+  Kurdish (Sorani), Hebrew and Odia still get many words wrong, and seven languages are not tested.
+  [See every language](#languages)
+- **A search box** for languages in the web app and in the browser extension.
+
+## The browser extension
 
 **[For Chrome, Edge, Brave and Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** &nbsp;|&nbsp; **[For Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**
 
@@ -57,13 +64,13 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
 ### On a phone
 
-Chrome for Android takes no extensions; the [Android keyboard](#new-bloodasr-for-android) types in every app, browsers too.
+Chrome for Android takes no extensions; the [Android keyboard](#the-android-app) types in every app, browsers too.
 Kiwi Browser can load the Chrome file from its extensions page, but it was not tested there.
 
 It was tested with Chromium and Firefox 162 on Linux. On a slow computer the captions may come late. Some sites, such as
 Google Docs, draw their text themselves and may not take the words. In Firefox some videos cannot be heard.
 
-## New: BloodASR for Android
+## The Android app
 
 **[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB, for Android 9 and newer.
 
@@ -90,7 +97,7 @@ shows how to turn on the keyboard. SHA-256 of version 0.5.0:
 
 [The same steps with pictures](https://bloodasr.sdxrnx.xyz/#keyboard)
 
-## New in 0.3
+## More it can do
 
 - **It finds your language.** Get two or more languages, press **Automatic** in the settings, and speak any of them. Pause for
   a second or two before you change to another one.
@@ -117,15 +124,15 @@ for browsers: it works on your device, and your sound is sent nowhere.
 
 ### Android
 
-**[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB. [More about it](#new-bloodasr-for-android)
+**[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB. [More about it](#the-android-app)
 
 ### Browser extension
 
-**[Chrome, Edge, Brave, Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** or **[Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**, under 1 MB. [How to install it](#new-a-browser-extension)
+**[Chrome, Edge, Brave, Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** or **[Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**, under 1 MB. [How to install it](#the-browser-extension)
 
 ### Windows
 
-**[Download BloodASR.exe](https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe)**, 3 MB. Start it and choose your language.
+**[Download BloodASR.exe](https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe)**, 4 MB. Start it and choose your language.
 
 - It is made for 64-bit Windows 10 and 11, and tested on Windows 11. Old processors without AVX2 work too.
 - Windows warns about it, because it is new and not signed: press **More info**, then **Run anyway**. The code is all here, and
@@ -224,6 +231,10 @@ twice as long. blood-stt runs five kinds of models and knows more languages. The
 The number for the Windows app is what Task Manager showed while the app listened with its window minimized: four readings
 from 9.8 to 14.2 MB, taken with version 0.2. With the window open, all memory that Windows sets aside for it was about 28 MB. The two ways of
 counting cannot be compared with each other, or with the table above.
+
+## Languages
+
+All 75, and how many words each gets wrong.
 
 <details>
 <summary><b>Accuracy in all 75 languages</b></summary>
@@ -365,7 +376,7 @@ The Android app needs Java and Google's Android SDK and NDK; `tools/build-androi
 The engine is in [`asr`](asr), the app in [`app`](app), the web app in [`web`](web) and [`docs/app`](docs/app), the Android app in [`android`](android), and the little that has to talk to Windows itself, in C, in
 [`app/windows`](app/windows).
 
-Found a mistake, or want your language? [Open an issue](https://github.com/SaddexRnx/BloodASR/issues).
+Found a mistake, or want to help? [CONTRIBUTING.md](CONTRIBUTING.md) says how. Testing your own language helps most.
 
 ## Credits
 
