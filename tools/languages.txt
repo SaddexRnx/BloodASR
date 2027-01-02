@@ -41,7 +41,7 @@ my my my | Burmese | မြန်မာ
 ro-sq ro ro | Romanian | Română
 nl-sv-no-da-is-af nl nl | Dutch | Nederlands
 nl-sv-no-da-is-af sv sv | Swedish | Svenska
-nl-sv-no-da-is-af no-Bokmål no | Norwegian | Norsk bokmål
+nl-sv-no-da-is-af no-Bokmål no | Norwegian (Bokmål) | Norsk bokmål
 nl-sv-no-da-is-af da da | Danish | Dansk
 nl-sv-no-da-is-af is is | Icelandic | Íslenska
 nl-sv-no-da-is-af af af | Afrikaans | Afrikaans
@@ -66,3 +66,10 @@ mn mn mn | Mongolian | Монгол
 be be be | Belarusian | Беларуская
 lt-lv lt lt | Lithuanian | Lietuvių
 lt-lv lv lv | Latvian | Latviešu
+ro-sq sq sq | Albanian | Shqip
+gu-bn-pa-si-or-as si si | Sinhala | සිංහල
+tk tk tk | Turkmen | Türkmençe
+tt-ba tt tt | Tatar | Татарча
+tt-ba ba ba | Bashkir | Башҡортса
+nl-sv-no-da-is-af no-Nynorsk nn | Norwegian (Nynorsk) | Norsk nynorsk
+ku ku-Kurmanji kmr | Kurdish (Kurmanji) | Kurdî (Kurmancî)

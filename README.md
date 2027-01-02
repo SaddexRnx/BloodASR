@@ -8,11 +8,15 @@
 [![Tests](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml/badge.svg)](https://github.com/SaddexRnx/BloodASR/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-59636e)](LICENSE)
 
+**English** &nbsp;|&nbsp; [العربية](README.ar.md)
+
 [Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Extension](#new-a-browser-extension) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
 
 <br>
 
-<img src="docs/demo.gif" alt="Somebody holds Ctrl and the Windows key and speaks, and the words are written into a note. Then the app writes down a video." width="860">
+<a href="https://bloodasr.sdxrnx.xyz/video-en.mp4"><img src="docs/video-en.webp" alt="BloodASR in 28 seconds: hold two keys and talk, drop in a video to get subtitles, on Windows, in the browser, on Android and Linux" width="560"></a>
+
+[Watch it with sound](https://bloodasr.sdxrnx.xyz/video-en.mp4)
 
 </div>
 
@@ -25,18 +29,18 @@ and your sound is sent nowhere.
 - **On Android.** A keyboard that writes what you say, in any app, and an app for voice messages.
 - **In your browser.** An extension that types into any text box, and puts live captions on the videos you watch.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
-- **68 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
+- **75 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
   finds out by itself which one you speak.
 - **Light.** The Windows app takes 10 to 14 MB of memory while it listens on an old, low-resource PC. No graphics card.
 
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
-<div align="center"><img src="docs/app.png" alt="The BloodASR window: recordings on the left, the text of a video with its times on the right" width="820"></div>
+<div align="center"><img src="docs/everywhere.webp" alt="BloodASR on Windows, in the browser, on Android and on Linux" width="100%"></div>
+
+The video and this drawing are from version 0.3, which had 23 languages. The windows are drawn and look a little different in the apps.
 
 ## New: a browser extension
-
-<div align="center"><img src="docs/extension-captions.webp" alt="A video about atoms with live captions over it" width="49%"> <img src="docs/extension-speak.webp" alt="A message on a web page. A sentence that was spoken is in it, and the next one appears in the bar below" width="49%"></div>
 
 **[For Chrome, Edge, Brave and Opera](https://bloodasr.sdxrnx.xyz/bloodasr-chrome.zip)** &nbsp;|&nbsp; **[For Firefox](https://bloodasr.sdxrnx.xyz/bloodasr-firefox.zip)**
 
@@ -44,7 +48,7 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
   the bar.
 - **Alt + C** writes live captions for what the tab plays, also in full screen. Afterwards the whole text is there, to copy or
   to save as subtitles.
-- All 68 languages, each fetched once. The engine runs inside the extension, and no sound is sent anywhere.
+- All 75 languages, each fetched once. The engine runs inside the extension, and no sound is sent anywhere.
 - It sees no page until you press the keys or its button, and then only that tab.
 
 ### Install it in Chrome, Edge, Brave or Opera
@@ -69,8 +73,6 @@ Google Docs, draw their text themselves and may not take the words. In Firefox s
 
 ## New: BloodASR for Android
 
-<div align="center"><img src="docs/android/app.webp" alt="Three screens: three languages spoken one after the other, a recording written down, and the list of languages" width="700"></div>
-
 **[Download BloodASR.apk](https://bloodasr.sdxrnx.xyz/BloodASR.apk)**, 2 MB, for Android 9 and newer.
 
 - **A keyboard for your voice.** Press **Speak** in any app. Words that are sure go into the text, the others wait on the
@@ -84,7 +86,7 @@ Google Docs, draw their text themselves and may not take the words. In Firefox s
 
 Open the file and allow the installation: Android warns about it, because it does not come from the Play Store. Then the app
 shows how to turn on the keyboard. SHA-256 of version 0.5.0:
-`0cc95354f156c3823dc5220b995e5ede9f83cf6ab6aca65806b1323b51150f02`
+`a8e06064aecf0a5d7eacb86377ea9fdccd38f01f4c666367398f4d60035069a7`
 
 ### How to use the keyboard
 
@@ -94,7 +96,7 @@ shows how to turn on the keyboard. SHA-256 of version 0.5.0:
 3. Press **Speak** and talk. Press **Done** when you finish.
 4. Tap the key on the left to get your own keyboard back.
 
-<div align="center"><img src="docs/android/guide.webp" alt="The four steps as pictures, with the place to tap marked in red" width="560"></div>
+[The same steps with pictures](https://bloodasr.sdxrnx.xyz/#keyboard)
 
 ## New in 0.3
 
@@ -113,13 +115,11 @@ shows how to turn on the keyboard. SHA-256 of version 0.5.0:
 **[bloodasr.sdxrnx.xyz/app](https://bloodasr.sdxrnx.xyz/app/)** runs on phones, tablets and computers, with nothing to install. The engine is the same one, built
 for browsers: it works on your device, and your sound is sent nowhere.
 
-- All 68 languages, and it can find out by itself which one you speak. Each is fetched once and kept on your device.
+- All 75 languages, and it can find out by itself which one you speak. Each is fetched once and kept on your device.
 - Speak, or open a recording, a voice message or a video. Click a word to hear it, correct the text, save subtitles.
 - After the first visit it opens without internet. Put it on your home screen; on Android you can then share a voice message
   from another app to it.
 - It needs about 10 MB of memory for the engine, besides what the browser takes. It is slower than the Windows app.
-
-<div align="center"><img src="docs/web.webp" alt="BloodASR in a browser: a recording written down, with the word that is playing in red" width="820"></div>
 
 ## Download
 
@@ -147,16 +147,40 @@ for browsers: it works on your device, and your sound is sent nowhere.
 One file for each language, for 64-bit Linux on a processor with AVX2 (most since about 2015). It opens a page in your browser.
 Choose your language:
 
+<details>
+<summary><b>All 75 languages</b></summary>
+
+<br>
+
 | Language | | Language | | Language | |
 |---|---|---|---|---|---|
-| [Arabic](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ar-linux-x64) | العربية | [Indonesian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-id-linux-x64) | Bahasa Indonesia | [Russian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ru-linux-x64) | Русский |
-| [Azerbaijani](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-az-linux-x64) | Azərbaycanca | [Italian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-it-linux-x64) | Italiano | [Slovak](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sk-linux-x64) | Slovenčina |
-| [Chinese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-zh-linux-x64) | 中文 | [Khmer](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-km-linux-x64) | ខ្មែរ | [Spanish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-es-linux-x64) | Español |
-| [Czech](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-cs-linux-x64) | Čeština | [Malay](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ms-linux-x64) | Bahasa Melayu | [Turkish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-tr-linux-x64) | Türkçe |
-| [English](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64) | English | [Marathi](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-mr-linux-x64) | मराठी | [Ukrainian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-uk-linux-x64) | Українська |
-| [French](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-fr-linux-x64) | Français | [Persian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-fa-linux-x64) | فارسی | [Urdu](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ur-linux-x64) | اردو |
-| [German](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-de-linux-x64) | Deutsch | [Polish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-pl-linux-x64) | Polski | [Uzbek](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-uz-linux-x64) | Oʻzbekcha |
-| [Hindi](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-hi-linux-x64) | हिन्दी | [Portuguese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-pt-linux-x64) | Português |  |  |
+| [Afrikaans](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-af-linux-x64) | Afrikaans | [Greek](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-el-linux-x64) | Ελληνικά | [Norwegian (Nynorsk)](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-nn-linux-x64) | Norsk nynorsk |
+| [Albanian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sq-linux-x64) | Shqip | [Gujarati](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-gu-linux-x64) | ગુજરાતી | [Odia](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-or-linux-x64) | ଓଡ଼ିଆ |
+| [Amharic](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-am-linux-x64) | አማርኛ | [Hebrew](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-he-linux-x64) | עברית | [Persian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-fa-linux-x64) | فارسی |
+| [Arabic](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ar-linux-x64) | العربية | [Hindi](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-hi-linux-x64) | हिन्दी | [Polish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-pl-linux-x64) | Polski |
+| [Armenian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-hy-linux-x64) | Հայերեն | [Hungarian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-hu-linux-x64) | Magyar | [Portuguese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-pt-linux-x64) | Português |
+| [Assamese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-as-linux-x64) | অসমীয়া | [Icelandic](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-is-linux-x64) | Íslenska | [Punjabi](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-pa-linux-x64) | ਪੰਜਾਬੀ |
+| [Azerbaijani](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-az-linux-x64) | Azərbaycanca | [Indonesian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-id-linux-x64) | Bahasa Indonesia | [Romanian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ro-linux-x64) | Română |
+| [Bashkir](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ba-linux-x64) | Башҡортса | [Italian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-it-linux-x64) | Italiano | [Russian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ru-linux-x64) | Русский |
+| [Belarusian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-be-linux-x64) | Беларуская | [Japanese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ja-linux-x64) | 日本語 | [Serbian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sr-linux-x64) | Српски |
+| [Bengali](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-bn-linux-x64) | বাংলা | [Kannada](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-kn-linux-x64) | ಕನ್ನಡ | [Sinhala](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-si-linux-x64) | සිංහල |
+| [Bosnian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-bs-linux-x64) | Bosanski | [Kazakh](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-kk-linux-x64) | Қазақша | [Slovak](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sk-linux-x64) | Slovenčina |
+| [Bulgarian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-bg-linux-x64) | Български | [Khmer](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-km-linux-x64) | ខ្មែរ | [Slovenian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sl-linux-x64) | Slovenščina |
+| [Burmese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-my-linux-x64) | မြန်မာ | [Korean](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ko-linux-x64) | 한국어 | [Spanish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-es-linux-x64) | Español |
+| [Cantonese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-yue-linux-x64) | 粵語 | [Kurdish (Kurmanji)](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-kmr-linux-x64) | Kurdî (Kurmancî) | [Swedish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-sv-linux-x64) | Svenska |
+| [Chinese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-zh-linux-x64) | 中文 | [Kurdish (Sorani)](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ckb-linux-x64) | کوردیی ناوەندی | [Tajik](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-tg-linux-x64) | Тоҷикӣ |
+| [Croatian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-hr-linux-x64) | Hrvatski | [Kyrgyz](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ky-linux-x64) | Кыргызча | [Tamil](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ta-linux-x64) | தமிழ் |
+| [Czech](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-cs-linux-x64) | Čeština | [Lao](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-lo-linux-x64) | ລາວ | [Tatar](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-tt-linux-x64) | Татарча |
+| [Danish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-da-linux-x64) | Dansk | [Latvian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-lv-linux-x64) | Latviešu | [Telugu](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-te-linux-x64) | తెలుగు |
+| [Dutch](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-nl-linux-x64) | Nederlands | [Lithuanian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-lt-linux-x64) | Lietuvių | [Thai](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-th-linux-x64) | ไทย |
+| [English](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64) | English | [Macedonian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-mk-linux-x64) | Македонски | [Turkish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-tr-linux-x64) | Türkçe |
+| [Estonian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-et-linux-x64) | Eesti | [Malay](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ms-linux-x64) | Bahasa Melayu | [Turkmen](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-tk-linux-x64) | Türkmençe |
+| [Finnish](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-fi-linux-x64) | Suomi | [Malayalam](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ml-linux-x64) | മലയാളം | [Ukrainian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-uk-linux-x64) | Українська |
+| [French](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-fr-linux-x64) | Français | [Marathi](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-mr-linux-x64) | मराठी | [Urdu](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ur-linux-x64) | اردو |
+| [Georgian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-ka-linux-x64) | ქართული | [Mongolian](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-mn-linux-x64) | Монгол | [Uzbek](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-uz-linux-x64) | Oʻzbekcha |
+| [German](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-de-linux-x64) | Deutsch | [Norwegian (Bokmål)](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-no-linux-x64) | Norsk bokmål | [Vietnamese](https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-vi-linux-x64) | Tiếng Việt |
+
+</details>
 
 Then make the file executable and start it. For English:
 
@@ -184,9 +208,13 @@ ffmpeg -i film.mp4 -ar 16000 -ac 1 film.wav
 
 ## Benchmarks
 
-Most memory used by the engine on Linux, for 12 seconds of Arabic:
+<div align="center"><a href="docs/benchmarks.webp"><img src="docs/benchmarks.webp" alt="One hour of English: BloodASR 25.8 s and 47 MB. Memory for 12 seconds: BloodASR 12 MB, TinyASR 77 MB, the others 98 to 961 MB. Words wrong in 100: BloodASR 8.1 in English and 6.3 in Arabic" width="100%"></a></div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/memory-dark.svg"><img src="docs/memory.svg" alt="blood-stt 115 MB, TinyASR 103 MB, BloodASR 11 MB" width="760"></picture>
+Seventeen engines and builds on the same computer, with 4 cores each. BloodASR took the least memory. One engine was faster,
+and some with larger models got fewer words wrong in English. All numbers and how they were measured:
+[`bench/results/engines.txt`](bench/results/engines.txt).
+
+An earlier test on a smaller computer:
 
 | | TinyASR (Rust) | [blood-stt](https://github.com/forktheseguys/blood-stt) | BloodASR |
 |---|--:|--:|--:|
@@ -206,7 +234,7 @@ from 9.8 to 14.2 MB, taken with version 0.2. With the window open, all memory th
 counting cannot be compared with each other, or with the table above.
 
 <details>
-<summary><b>Accuracy in all 68 languages</b></summary>
+<summary><b>Accuracy in all 75 languages</b></summary>
 
 <br>
 
@@ -215,11 +243,13 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 | Language | TinyASR (Rust) | BloodASR |
 |---|--:|--:|
 | Afrikaans | 19.2 | 17.7 |
+| Albanian | not tested | not tested |
 | Amharic | 17.9 | 17.9 |
 | Arabic | 5.8 | 5.8 |
 | Armenian | 7.8 | 7.4 |
 | Assamese | 20.6 | 20.4 |
 | Azerbaijani | 9.6 | 8.9 |
+| Bashkir | not tested | not tested |
 | Belarusian | 12.9 | 10.5 |
 | Bengali | 13.2 | 13.4 |
 | Bosnian | 7.6 | 7.1 |
@@ -250,6 +280,7 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 | Kazakh | 9.8 | 8.6 |
 | Khmer | 7.9 | 8.2 |
 | Korean | 4.8 | 4.8 |
+| Kurdish (Kurmanji) | not tested | not tested |
 | Kurdish (Sorani) | 30.7 | 30.7 |
 | Kyrgyz | 11.0 | 10.8 |
 | Lao | 13.0 | 11.3 |
@@ -260,7 +291,8 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 | Malayalam | 16.9 | 17.0 |
 | Marathi | 19.5 | 19.7 |
 | Mongolian | 13.5 | 12.4 |
-| Norwegian | 12.6 | 10.1 |
+| Norwegian (Bokmål) | 12.6 | 10.1 |
+| Norwegian (Nynorsk) | not tested | not tested |
 | Odia | 22.0 | 21.8 |
 | Persian | 9.3 | 9.1 |
 | Polish | 8.1 | 8.2 |
@@ -269,15 +301,18 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 | Romanian | 11.4 | 11.5 |
 | Russian | 6.8 | 6.1 |
 | Serbian | 5.7 | 5.7 |
+| Sinhala | not tested | not tested |
 | Slovak | 5.2 | 5.1 |
 | Slovenian | 12.9 | 13.2 |
 | Spanish | 5.4 | 4.9 |
 | Swedish | 14.9 | 14.7 |
 | Tajik | 11.1 | 11.1 |
 | Tamil | 28.6 | 30.4 |
+| Tatar | not tested | not tested |
 | Telugu | 19.3 | 19.2 |
 | Thai | 11.6 | 8.5 |
 | Turkish | 6.9 | 6.7 |
+| Turkmen | not tested | not tested |
 | Ukrainian | 7.2 | 7.2 |
 | Urdu | 14.3 | 14.5 |
 | Uzbek | not measured | 9.4 |
@@ -286,13 +321,18 @@ Words wrong in 100 on recordings from Google's FLEURS. Lower is better. Both use
 Arabic, English, Hindi and Turkish were tested on all 418 to 743 recordings, the others on 46 to 95 each, so a point
 there means little. Chinese, Cantonese, Japanese, Korean, Thai, Lao, Burmese and Khmer are counted in letters.
 
+**Not tested:** Albanian, Bashkir, Kurdish (Kurmanji), Norwegian (Nynorsk), Sinhala, Tatar and Turkmen. We had no test
+recordings of them, so how many words they get wrong here is not known. We only checked on 12 recordings in other
+languages that BloodASR writes about the same as TinyASR. TinyASR itself reports, on Common Voice: Albanian 12.8,
+Bashkir 6.3, Kurmanji 11.5, Nynorsk 27.2, Tatar 6.5 and Turkmen 14.9. It has no number for Sinhala.
+
 </details>
 
 ## How it works
 
 | | |
 |---|---|
-| **Two kinds of network** | 23 languages use one called Zipformer, and the 45 that came with version 0.5 use Zapformer. Both are written in Blood here. |
+| **Two kinds of network** | 23 languages use one called Zipformer, and the 52 that came with version 0.5 use Zapformer. Both are written in Blood here. |
 | **The model stays on the disk** | Each step reads the weights it needs, 1 MB at most, uses them and lets them go. This costs about 3 % of the time. |
 | **Attention stays near** | Each moment of the sound is compared with what is near it, and shares close to zero are not kept. |
 | **No sentence goes missing** | Where somebody speaks and no word comes out, that stretch is heard a second time. |
@@ -315,7 +355,7 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26, Python with NumPy, 
 
 ```sh
 blood test               # the unit tests
-tools/release.sh out     # gets the models and makes the Linux files for all 68 languages
+tools/release.sh out     # gets the models and makes the Linux files for all 75 languages
 ```
 
 The Windows app is built on Linux too, with clang 18, lld 18, MinGW-w64 and Python with fontTools:

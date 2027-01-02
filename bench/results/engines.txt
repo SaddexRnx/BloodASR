@@ -1,0 +1,57 @@
+Seventeen engines and builds on one computer, 31 December 2026
+
+One Linux virtual machine: 8 virtual cores of an Intel Xeon with AVX-512, 16 GB of memory, no graphics card. Every engine ran on
+cores 0 to 3 with 4 threads. Time is from start to text, with loading the model. Memory is the most that was resident.
+
+BloodASR 0.3.0, blood-stt 0.1.2 (Cohere Nano and Parakeet v2 as Q4_K_M), TinyASR c2e03f2, whisper.cpp c331e9c, Vosk 0.3.45,
+tstt 0.5.0, faster-whisper 1.2.1, moonshine-voice 0.1.6, sherpa-onnx 2.0.4
+
+
+One hour of English (3,599 s), one run
+
+engine                                  time    memory
+tstt, Parakeet 110M (C)               11.0 s    386 MB
+BloodASR (Blood)                      25.8 s     47 MB
+blood-stt, TinyASR (Blood)            25.8 s    482 MB
+tstt, Cohere Transcribe 2 Nano (C)    43.3 s    793 MB
+TinyASR, the original (Rust)          44.9 s    130 MB
+blood-stt, Cohere Nano (Blood)        63.0 s    918 MB
+blood-stt, Parakeet v2 (Blood)         106 s   1092 MB
+faster-whisper, base int8 (Python)     116 s   3415 MB      192 s on another run
+
+tstt ran with --chunk. It refuses sound of more than an hour, so the recording of 3,601.5 s was cut to 3,599 s.
+Moonshine and sherpa-onnx were not run on the hour.
+
+
+Memory for 12 s of English, median of 3 runs
+
+BloodASR                         12 MB      whisper.cpp, base                280 MB
+TinyASR, the original            77 MB      faster-whisper, base int8        347 MB
+blood-stt, TinyASR               98 MB      tstt, Cohere Nano                442 MB
+tstt, Parakeet 110M             125 MB      Moonshine, medium                743 MB
+whisper.cpp, tiny q5_1          129 MB      blood-stt, Cohere Nano           777 MB
+Vosk, small en                  171 MB      sherpa-onnx, Parakeet 0.6B       839 MB
+whisper.cpp, tiny               172 MB      blood-stt, Parakeet v2           961 MB
+whisper.cpp, base q5_1          195 MB
+
+Two more builds of whisper.cpp (q8_0) took 141 and 223 MB. A second round gave 12.8 MB for BloodASR and 79.1 MB for TinyASR.
+
+
+Words wrong in 100, the same 100 FLEURS test recordings of each language for all, counted the same way
+
+engine                         English    Arabic
+blood-stt, Parakeet v2             4.6         -
+sherpa-onnx, Parakeet 0.6B         4.6         -
+tstt, Cohere Nano                  5.0       6.3
+blood-stt, Cohere Nano             5.0         -
+tstt, Parakeet 110M                8.0         -
+BloodASR                           8.1       6.3
+TinyASR, the original              8.3       6.3
+blood-stt, TinyASR                 8.4       6.1
+whisper.cpp, base q5_1             8.7      45.4
+faster-whisper, base int8         10.5         -
+whisper.cpp, tiny                 12.0      57.9
+Vosk, small en and MGB2 ar        22.8      20.7
+
+"-" was not measured. Moonshine is left out: its text was garbled, and different on each run. whisper.blood and the Metal
+version of Cohere need the graphics part of an Apple computer and could not run here.

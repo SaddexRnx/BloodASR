@@ -3,5 +3,5 @@
   "name": "bloodasr",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "../docs", "binding": "ASSETS", "run_worker_first": ["/demo.mp4", "/languages/*"] }
+  "assets": { "directory": "../docs", "binding": "ASSETS", "run_worker_first": ["/demo.mp4", "/video-en.mp4", "/video-ar.mp4", "/languages/*"] }
 }

@@ -341,7 +341,9 @@ fn holds(list: [str], x: str) -> bool {
 /// The languages asked for, the likeliest first. One that was not asked for gives its share to the likeliest
 /// of those that sound like it: Belarusian counts as Russian if only Russian can be written.
 fn Known.shares(k: Known, all: [f32], among: [str]) -> Vec<Guess> {
-    let asked = [holds(among, n) for n in k.names]
+    // it hears Norwegian as one language, whichever way it is written
+    let other = holds(among, "nn") && !holds(among, "no")
+    let asked = [holds(among, n) || (other && n == "no") for n in k.names]
     let got = Vec.filled(k.names.len(), 0.0f32)
     for i in 0..k.names.len() {
         if asked[i] { got[i] += all[i]; continue }
@@ -354,7 +356,7 @@ fn Known.shares(k: Known, all: [f32], among: [str]) -> Vec<Guess> {
     let sum: f32 = 0.0
     for v in got { sum += v }
     let out: Vec<Guess> = []
-    for i in 0..k.names.len() { if asked[i] { out.push(Guess { language: k.names[i].clone(), share: if sum > 0.0 { got[i] / sum } else { 0.0 } }) } }
+    for i in 0..k.names.len() { if asked[i] { out.push(Guess { language: if other && k.names[i] == "no" { "nn" } else { k.names[i].clone() }, share: if sum > 0.0 { got[i] / sum } else { 0.0 } }) } }
     out.sort_by { a, b => if a.share > b.share { Ordering.Less } else { if a.share < b.share { Ordering.Greater } else { Ordering.Equal } } }
     out
 }
@@ -364,6 +366,11 @@ test "the bend is close to the real one" {
     let want: [f32; 8] = [-0.00404969, -0.15865526, -0.15426877, 0.0, 0.34573123, 0.84134474, 2.9959503, 6.0]
     bend(mut x)
     for i in 0..8 { assert (x[i] - want[i]).abs() < 0.00001 }
+}
+
+test "Nynorsk is found as Norwegian" {
+    let k = Known { names: ["en", "no"], near: [[], []] }
+    assert k.shares([0.2, 0.8], ["en", "nn"])[0].language == "nn" && k.shares([0.2, 0.8], ["nn", "no"])[0].language == "no"
 }
 
 test "a language nobody asked for counts for the one that sounds like it" {
