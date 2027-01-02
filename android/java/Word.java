@@ -10,7 +10,7 @@ final class Word {
 
     Word(String text, double from, double to) { this.text = text; this.from = from; this.to = to; }
 
-    static boolean ends(String w) { return !w.isEmpty() && ".?!…。？！؟۔।".indexOf(w.charAt(w.length() - 1)) >= 0; }
+    static boolean ends(String w) { return !w.isEmpty() && ".?!…。？！؟۔।։။።".indexOf(w.charAt(w.length() - 1)) >= 0; }
 
     /** Whether text is written from right to left. */
     static boolean goesLeft(CharSequence text) {
@@ -23,11 +23,11 @@ final class Word {
         return left * 2 > all;
     }
 
-    /** Chinese has no spaces between words. */
+    /** Chinese and Japanese have no spaces between words. */
     static String gap(String near) {
         for (int i = 0; i < near.length(); i++) {
             char c = near.charAt(i);
-            if (Character.isLetter(c)) return c >= 0x4e00 && c <= 0x9fff ? "" : " ";
+            if (Character.isLetter(c)) return c >= 0x3040 && c <= 0x30ff || c >= 0x4e00 && c <= 0x9fff ? "" : " ";
         }
         return " ";
     }

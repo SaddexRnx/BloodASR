@@ -30,7 +30,7 @@ final class Languages {
     private Languages() {}
 
     static Language of(String code) {
-        for (Language l : List23.ALL) if (l.code.equals(code)) return l;
+        for (Language l : LanguageList.ALL) if (l.code.equals(code)) return l;
         return null;
     }
 
@@ -42,7 +42,7 @@ final class Languages {
 
     static List<String> here(Context c) {
         List<String> all = new ArrayList<>();
-        for (Language l : List23.ALL) if (whole(c, l.code).exists()) all.add(l.code);
+        for (Language l : LanguageList.ALL) if (whole(c, l.code).exists()) all.add(l.code);
         return all;
     }
 

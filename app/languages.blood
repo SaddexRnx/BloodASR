@@ -1,10 +1,11 @@
 namespace app
 
-/// A language that can be fetched. The model lies in the released file for that language, at the
-/// bytes `at`, so nothing else has to be published. `hash` is its SHA-256.
+/// A language that can be fetched. The first ones lie in the released Linux file for that language, at the
+/// bytes `at`; the others are files of their own. `hash` is the SHA-256.
 struct Language { code: str, name: str, own: str, at: str, size: u64, hash: str }
 
 const RELEASE: str = "https://github.com/SaddexRnx/BloodASR/releases/download/v0.1.0"
+const MORE: str = "https://github.com/SaddexRnx/BloodASR/releases/download/v0.5.0"
 
 /// What tells one language from another. It lies in this project, as TinyASR published it.
 const FINDER: str = "https://raw.githubusercontent.com/SaddexRnx/BloodASR/88e8b2333434aa7f0787ea389495a3f0370b52bd/models/languages.bin"
@@ -13,34 +14,79 @@ const FINDER_HASH: str = "fd4535843d26625a3267b5ca269e145007c62188da718672930bb4
 
 fn languages() -> Vec<Language> {
     [
+        Language { code: "af", name: "Afrikaans", own: "Afrikaans", at: "", size: 34540477, hash: "3ceb53ad239ec3dd78f025aed1ee76bd11f0a3195472baf4c5e3d9065724ab7b" },
+        Language { code: "am", name: "Amharic", own: "አማርኛ", at: "", size: 33292943, hash: "f03558578a438cd94eaf01e66022cdd47dd799b60c85f2ed0c0e78803800d309" },
         Language { code: "ar", name: "Arabic", own: "العربية", at: "1617361-31961116", size: 30343756, hash: "357bcefbea829fe0c2620d8838c7f8cc96dc98f685063cc859190dc889037c5e" },
+        Language { code: "hy", name: "Armenian", own: "Հայերեն", at: "", size: 32449293, hash: "812381769fdc9e0bee85a0dc071348375692c69615b64b9c1f4c0c1f75f4d3da" },
+        Language { code: "as", name: "Assamese", own: "অসমীয়া", at: "", size: 32600056, hash: "a27d973a5782a7a677d77e1f540fccc42816cb8845ef4edb48b1d5fdd542b766" },
         Language { code: "az", name: "Azerbaijani", own: "Azərbaycanca", at: "1617361-31993459", size: 30376099, hash: "c30880bd1ab7876a39b3d102f6a4cd5c92827e9c2eadfd1853211e90a8e01691" },
+        Language { code: "be", name: "Belarusian", own: "Беларуская", at: "", size: 33367917, hash: "b9d108b4c86096bb062b2e4e248779fbbc19eebc27402b5058536c5d4b66c58b" },
+        Language { code: "bn", name: "Bengali", own: "বাংলা", at: "", size: 32426300, hash: "b67d5ad92db489a189eb7bf8d554cd56381797cadf4d321ef3835bf0809fd140" },
+        Language { code: "bs", name: "Bosnian", own: "Bosanski", at: "", size: 32582244, hash: "42e582cf0c930106caf871ab831e043513105b29a710f1448b52a8578976fffd" },
+        Language { code: "bg", name: "Bulgarian", own: "Български", at: "", size: 33196010, hash: "e2edf68ef87d80f97bf1af0cff2ad1334534f33df5f25deaa3a0097fff2203dd" },
+        Language { code: "my", name: "Burmese", own: "မြန်မာ", at: "", size: 32451525, hash: "37d76dec7f7cc1884cde7578b886a246c63b6107e72059a82ec678e7960ac7b5" },
+        Language { code: "yue", name: "Cantonese", own: "粵語", at: "", size: 36351186, hash: "7906f5dee1398f97adae5ad22e9e20790068c3259730908115f795a3ffb452b7" },
         Language { code: "zh", name: "Chinese", own: "中文", at: "1617361-36172536", size: 34555176, hash: "fdeea9f4516c597a58b9e4c350c3fbc8f9031e1e076b402b75ae22675347dff0" },
+        Language { code: "hr", name: "Croatian", own: "Hrvatski", at: "", size: 32582244, hash: "d912684d0b19a08d1fa63b4955b9f36d553f3d164b028ab0857dd6dc7dba4cc8" },
         Language { code: "cs", name: "Czech", own: "Čeština", at: "1617361-32370300", size: 30752940, hash: "0ea50d94403059cc422961cbe1f6fd46b8df8c3334bd8d4207762c8b1200ae59" },
+        Language { code: "da", name: "Danish", own: "Dansk", at: "", size: 34706552, hash: "88e185256c4ff0859b09f830864d6e4546b54b043a3afdd8518d0cdadee01448" },
+        Language { code: "nl", name: "Dutch", own: "Nederlands", at: "", size: 34540477, hash: "367da10285483e3d94a8844f7eea31e5a43754e1c6663f4a92912c7721359224" },
         Language { code: "en", name: "English", own: "English", at: "1617361-32006908", size: 30389548, hash: "c713954c2c20783b69137478aa4330fe66e5e21dac39aef8862dd6dc0f045ba5" },
+        Language { code: "et", name: "Estonian", own: "Eesti", at: "", size: 32437428, hash: "110257f1664025d18b0d2678dc19345de9e571048425d26cec37b0fc4dbdd4ae" },
+        Language { code: "fi", name: "Finnish", own: "Suomi", at: "", size: 32437142, hash: "5c431e2fef8ab1811cd570cf1c1fb041a0bf4095a28dd4e2411d349c05bb9f59" },
         Language { code: "fr", name: "French", own: "Français", at: "1617361-31984396", size: 30367036, hash: "f394b3d33420ab75ee3a5aaf8ce60103dc82d97f1ed74e89de573ac7b65de2d3" },
+        Language { code: "ka", name: "Georgian", own: "ქართული", at: "", size: 32453400, hash: "90705fbacd91f4d8456d9429c4695fc90d3c74b6dee2afdeaad3fabe9accf2f8" },
         Language { code: "de", name: "German", own: "Deutsch", at: "1617361-31984796", size: 30367436, hash: "63844e8dfc9a908348820291b4fb69f4be57058d43e4ba72a445143623f38f15" },
+        Language { code: "el", name: "Greek", own: "Ελληνικά", at: "", size: 32443248, hash: "25f36ef7266a65a9dc657d0cab51f3b719a9d85b57ad6c5e20e70676febb7de2" },
+        Language { code: "gu", name: "Gujarati", own: "ગુજરાતી", at: "", size: 32365309, hash: "b8d73a9a2bb35aa81d5bcbceac7dfc4dc87f7bc99ade9cb170a4e324dfb45f81" },
+        Language { code: "he", name: "Hebrew", own: "עברית", at: "", size: 34407408, hash: "8f76c5f4bbc04cb63dd2549e06555cf75ca71c2f0b641cad2109598097a9d156" },
         Language { code: "hi", name: "Hindi", own: "हिन्दी", at: "1617361-32091296", size: 30473936, hash: "500cb5b52cc738952e0fc14e51a459c3b5e8ceaff7aecced7fca63873ff0f18f" },
+        Language { code: "hu", name: "Hungarian", own: "Magyar", at: "", size: 32439741, hash: "85b2ad9567155ed349534acba04a6b11e656090197eab6314b6f43128acd4641" },
+        Language { code: "is", name: "Icelandic", own: "Íslenska", at: "", size: 34634919, hash: "829ae180eb251b25b73dc953b950903555b47783a65741127933a78c14de9621" },
         Language { code: "id", name: "Indonesian", own: "Bahasa Indonesia", at: "1617361-31993939", size: 30376579, hash: "f196275667b99cab7cdb5d69dd0a18a4f314f965e0dc9be8bfc96e0f5f52ce2a" },
         Language { code: "it", name: "Italian", own: "Italiano", at: "1617361-30810421", size: 29193061, hash: "bdd922bd866aea46a9a0f8e76e934e8d9907f7a22ce21fadd84e248fd11e94f6" },
+        Language { code: "ja", name: "Japanese", own: "日本語", at: "", size: 35393706, hash: "393dba958c417faf6aa04de486fdaa3dd6110256a530e764ce5e37d371473e59" },
+        Language { code: "kn", name: "Kannada", own: "ಕನ್ನಡ", at: "", size: 32454703, hash: "00dd01bdae0989fccc4b26b8676da5f0a797462ba78f126a4aac6a60bbf62247" },
+        Language { code: "kk", name: "Kazakh", own: "Қазақша", at: "", size: 34368021, hash: "4f1964a335071cbb14590d111a42c784d486e9aff76a942e7cd49acdbb7f44d6" },
         Language { code: "km", name: "Khmer", own: "ខ្មែរ", at: "1617361-30836315", size: 29218955, hash: "4d0147bce6a2fc3c222faf1215c158a14742b4cb80821dad130f0ec036cf19f8" },
+        Language { code: "ko", name: "Korean", own: "한국어", at: "", size: 34381986, hash: "8c2dc876e36e03c6f1a6d1aa34c0af6e2691fb7270261c8d685468d279aff234" },
+        Language { code: "ckb", name: "Kurdish (Sorani)", own: "کوردیی ناوەندی", at: "", size: 32451134, hash: "6d1722d79ec71098c34bd7d77b2d543e375ec7823513c361431092e56b15f050" },
+        Language { code: "ky", name: "Kyrgyz", own: "Кыргызча", at: "", size: 34000924, hash: "5d6fc17b84e0de331755f85ffa631c59428ba7b1c674dbb64b328f3332e366e8" },
+        Language { code: "lo", name: "Lao", own: "ລາວ", at: "", size: 32740814, hash: "b78e065a1fd570bbb0b940306c70659a69a07f99667cb001989cc53cf40eb2a6" },
+        Language { code: "lv", name: "Latvian", own: "Latviešu", at: "", size: 32439324, hash: "3923f12e3fedee6b7d66d6cf24754bd298b0e66a7427ab2916ab0cc8cae03bf4" },
+        Language { code: "lt", name: "Lithuanian", own: "Lietuvių", at: "", size: 32439454, hash: "479b5d1bdd34116e046bb0c5ee0d9ed03dce3035108f009690b15d7aa9499393" },
+        Language { code: "mk", name: "Macedonian", own: "Македонски", at: "", size: 33191014, hash: "47aec6f10d9cf5adea3f73b7168566fb90a49554205042c00d09e31fc3a7f8a9" },
         Language { code: "ms", name: "Malay", own: "Bahasa Melayu", at: "1617361-31993939", size: 30376579, hash: "a82e33d952156aba2a6ef3962aba4450f3543feb3839c0a877413302f164545a" },
+        Language { code: "ml", name: "Malayalam", own: "മലയാളം", at: "", size: 32455651, hash: "77d5aac703a8eaf2768cedd5ef611e1b4309d9bf65fcf23fbc1c3ba6b4953e1d" },
         Language { code: "mr", name: "Marathi", own: "मराठी", at: "1617361-32098972", size: 30481612, hash: "1e90ac75c687e453ecae5bf6b3aac057ae946b17c1c9a64da368596251067742" },
+        Language { code: "mn", name: "Mongolian", own: "Монгол", at: "", size: 33279789, hash: "6a8584fc0d2265adcc08e44496a0a27506af3b998dc81f5ccdb715a4d138a929" },
+        Language { code: "no", name: "Norwegian", own: "Norsk bokmål", at: "", size: 34706560, hash: "f9332f7f60dc2b57639005f30395213c522c4ad7911406a104a6f60568cdfcb1" },
+        Language { code: "or", name: "Odia", own: "ଓଡ଼ିଆ", at: "", size: 32390446, hash: "53c337f7c18ef3ad9e74adb6f6cd927abd87ec72107163a0c3be227406d52d64" },
         Language { code: "fa", name: "Persian", own: "فارسی", at: "1617361-30822447", size: 29205087, hash: "6d80be565db31c05992b9948ba37e915018971e959f34ddb16b8c9d58d44f463" },
         Language { code: "pl", name: "Polish", own: "Polski", at: "1617361-32108163", size: 30490803, hash: "15ef7484946f9db4f8dbf9fb8efc196b7017b595e4b606525eb47c8e4dc04c09" },
         Language { code: "pt", name: "Portuguese", own: "Português", at: "1617361-30811304", size: 29193944, hash: "160a8b7c6f07fb4504e6a37d40e5e0bf21ddd5e86f73b7810b3b7fbbc6f732c7" },
+        Language { code: "pa", name: "Punjabi", own: "ਪੰਜਾਬੀ", at: "", size: 32362210, hash: "8b8665dc90c96127c15e37200bd54a13abba06b51702decdc9eb8d418ca11584" },
+        Language { code: "ro", name: "Romanian", own: "Română", at: "", size: 32443617, hash: "df6ed6d88c12c6d33e33c3af9a5a90b4eff423a1cad2450eb39a6bbe4a2fee76" },
         Language { code: "ru", name: "Russian", own: "Русский", at: "1617361-32965741", size: 31348381, hash: "5627a4fb94f38d405d75c2b530f617ea215c24d54ff51e4a24b2c040be1d3554" },
+        Language { code: "sr", name: "Serbian", own: "Српски", at: "", size: 33195867, hash: "bc8d82a0e8fbf3775caa03b13dd909df50fc8999c0edce38ae5935000045339d" },
         Language { code: "sk", name: "Slovak", own: "Slovenčina", at: "1617361-32358877", size: 30741517, hash: "4c07681d4fec6920aaee9bf81eeabf706dd65fd53aaadfe10a979eb68b5713ec" },
+        Language { code: "sl", name: "Slovenian", own: "Slovenščina", at: "", size: 32559611, hash: "12149e05eb483b58261e85c0350dc04610f7cb4727a4464043db1d68140659f1" },
         Language { code: "es", name: "Spanish", own: "Español", at: "1617361-30809854", size: 29192494, hash: "cbafacc86e90f52e5abd5a61e0cc878626c8c0288496ad9e3993940b6e7d5edd" },
+        Language { code: "sv", name: "Swedish", own: "Svenska", at: "", size: 34720365, hash: "e575322f3726e1675d12d933ee9f61148f8e2ff23291315e7c025aaa0200578d" },
+        Language { code: "tg", name: "Tajik", own: "Тоҷикӣ", at: "", size: 33336139, hash: "6d2505e1e10b496eba28d997561ce24c362658092e4dc8a5eb0313b77dccd854" },
+        Language { code: "ta", name: "Tamil", own: "தமிழ்", at: "", size: 32456080, hash: "bb9b432eefbf72242047071fc570b8307476fe74b47bcee39560674e88b8b237" },
+        Language { code: "te", name: "Telugu", own: "తెలుగు", at: "", size: 32454772, hash: "5dc9c73a81f43dbfdf048a139441ae27f16af8c43f327e00d1414e78038059af" },
+        Language { code: "th", name: "Thai", own: "ไทย", at: "", size: 32579212, hash: "69ba6cc32026ab58112b7e5ba843d2e2b6f793481fe28b2a4c8044b23c911b00" },
         Language { code: "tr", name: "Turkish", own: "Türkçe", at: "1617361-31993459", size: 30376099, hash: "8d793bfe8fcc96f223534f7b5d7e93e556b339e2f90b0b473985da9e1949ec5a" },
         Language { code: "uk", name: "Ukrainian", own: "Українська", at: "1617361-32967047", size: 31349687, hash: "812579fab7995458248c7a9407839a7cc0883e39e9fbcf044f60c82b29d28b1c" },
         Language { code: "ur", name: "Urdu", own: "اردو", at: "1617361-31707408", size: 30090048, hash: "56a6de5fc50cf0e886dbdc51cc1446b4690bc9a974a61b1c56bc7e6765d718f1" },
         Language { code: "uz", name: "Uzbek", own: "Oʻzbekcha", at: "1617361-32953171", size: 31335811, hash: "4905b861dbe7b08eaeb5d9bebf9b160156a5eb38ccdc591fd0ac2af3117a2d78" },
+        Language { code: "vi", name: "Vietnamese", own: "Tiếng Việt", at: "", size: 33418405, hash: "c614ab94a2422578eeb54337f808c31572bdf7cf300cdbabda3565436b6b48f1" },
     ]
 }
 
 /// Where a language lies: the address, and which of its bytes.
-fn Language.address(l: Language) -> (str, str) { ("$RELEASE/bloodasr-${l.code}-linux-x64", l.at.clone()) }
+fn Language.address(l: Language) -> (str, str) { if l.at.len() == 0 { ("$MORE/bloodasr-${l.code}.model", "") } else { ("$RELEASE/bloodasr-${l.code}-linux-x64", l.at.clone()) } }
 
 fn hex(bytes: [u8]) -> str {
     let digits = "0123456789abcdef"
@@ -54,6 +100,6 @@ fn hex(bytes: [u8]) -> str {
 
 test "every language has an address and a full hash" {
     for l in languages() { assert l.hash.len() == 64 && l.size > 20_000_000 }
-    assert languages().len() == 23
+    assert languages().len() == 68
     assert hex([0u8, 171, 15]) == "00ab0f"
 }

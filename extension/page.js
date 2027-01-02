@@ -91,8 +91,8 @@
     box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
   }
 
-  const chinese = w => /[\u4e00-\u9fff]/.test(w);
-  const join = list => list.reduce((s, w) => s + (s && !chinese(w[0]) ? " " : "") + w[0], "");
+  const together = w => /[\u3040-\u30ff\u4e00-\u9fff]/.test(w);
+  const join = list => list.reduce((s, w) => s + (s && !together(w[0]) ? " " : "") + w[0], "");
 
   // What was heard
 
@@ -126,7 +126,7 @@
     heard = m;
     if (kind === "speak" && box) {
       // the last word may still be taken back, such as one said twice by mistake, but not at the end of a sentence
-      const sure = m.over || /[.?!…。？！؟۔।]$/.test(m.words.at(-1)?.[0] ?? "") ? m.words : m.words.slice(0, -1), all = join(sure);
+      const sure = m.over || /[.?!…。？！؟۔।։။።]$/.test(m.words.at(-1)?.[0] ?? "") ? m.words : m.words.slice(0, -1), all = join(sure);
       if (sure.length > placed) {
         // should a word that is written have changed after all, the text goes on with the next one
         type((put ? "" : before) + (all.startsWith(put) ? all.slice(put.length) : " " + join(sure.slice(placed))));
@@ -144,7 +144,7 @@
   async function keep() {
     if (!heard?.words.length) return;
     const { texts = [] } = await api.storage.local.get("texts"), rest = texts.filter(t => t.when !== began);
-    const first = heard.words.findIndex(w => /[.?!…。？！؟۔।]$/.test(w[0])) + 1;
+    const first = heard.words.findIndex(w => /[.?!…。？！؟۔।։။።]$/.test(w[0])) + 1;
     const title = kind === "captions" ? document.title || location.host : join(heard.words.slice(0, Math.min(first || 9, 9)));
     await api.storage.local.set({ texts: [{ when: began, title, kind, words: heard.words }, ...rest].slice(0, 40) });
   }

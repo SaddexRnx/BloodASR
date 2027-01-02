@@ -27,7 +27,9 @@ async function connect() {
 }
 
 function show() {
-  $("languages").replaceChildren(...LANGUAGES.map(([code, name, own]) => {
+  const wanted = $("seek").value.trim().toLowerCase(), mine = navigator.language.slice(0, 2), first = c => here.includes(c) ? 0 : c === mine ? 1 : 2;
+  const some = LANGUAGES.filter(l => `${l[1]} ${l[2]}`.toLowerCase().includes(wanted)).sort((a, b) => first(a[0]) - first(b[0]));
+  $("languages").replaceChildren(...some.map(([code, name, own]) => {
     const b = document.createElement("button"), t = document.createElement("b"), s = document.createElement("span");
     b.dataset.code = code;
     t.textContent = own;
@@ -47,6 +49,7 @@ function show() {
   $("language").replaceChildren(...["", ...here].map(c => { const o = new Option(c ? NAMES[c] : "The language I speak", c); o.selected = c === language; return o; }));
 }
 
+$("seek").oninput = show;
 $("language").onchange = () => { language = $("language").value; api.storage.local.set({ language }); };
 $("tidy").onchange = () => api.storage.local.set({ tidy: $("tidy").checked });
 

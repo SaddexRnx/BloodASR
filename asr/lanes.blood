@@ -122,6 +122,27 @@ pub fn swoosh_left(mut x: [f32]) { swoosh(mut x, 4.0, 0.035) }
 
 pub fn swoosh_right(mut x: [f32]) { swoosh(mut x, 1.0, 0.3132617) }
 
+/// Zapformer's two activations: 0.25 ln(1 + e^(4x - 1)) - 0.08 x - c, and x times its sigmoid.
+pub fn swash(mut x: [f32]) {
+    let i: u64 = 0
+    while i < x.len() {
+        let v = at8(x, i)
+        let y = fma8(v, wide(4.0), wide(-1.0))
+        let soft = std.simd.f32x8.max(y, wide(0.0)) + ln8(wide(1.0) + exp8(std.simd.f32x8.min(y, -y)))
+        put8(fma8(soft, wide(0.25), fma8(v, wide(-0.08), wide(-0.07831542))), mut x, i)
+        i += 8
+    }
+}
+
+pub fn silu(mut x: [f32]) {
+    let i: u64 = 0
+    while i < x.len() {
+        let v = at8(x, i)
+        put8(v * sigmoid8(v), mut x, i)
+        i += 8
+    }
+}
+
 /// y += x
 pub fn add(mut y: [f32], x: [f32]) {
     let i: u64 = 0

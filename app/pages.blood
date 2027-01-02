@@ -234,7 +234,7 @@ fn draw_settings(mut s: State, mut p: Page, x: f32, room: f32, high: f32) needs 
         p.canvas.write(cx + 12.0, cy + 6.0, col - 60.0, l.own, Ink { size: 15.0, bold: on, color: if on { WHITE } else { INK }, one_line: true })
         if s.here.len() > i && s.here[i] && !on { p.canvas.fill(cx + col - 26.0, cy + 15.0, 6.0, 6.0, 3.0, if s.auto { RED } else { FAINT }) }
     }
-    y += 8.0 * 40.0 + 22.0
+    y += ((all.len() + 2) / 3).to_f32() * 40.0 + 22.0
     if !first {
         p.canvas.write(x, y, room, "Hold these keys and speak", Ink { bold: true })
         y += 32.0

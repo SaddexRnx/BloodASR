@@ -1,0 +1,403 @@
+namespace asr
+
+/// The newer kind of encoder, Zapformer: four stacks at 50, 25, 12.5 and 25 frames a second, on one stream of
+/// rows. Each stack reads some rows as one, and adds what it makes of them back to the stream.
+///
+/// As in the older kind the weights stay on the disk, and pass through while a step works.
+pub struct Zap {
+    ear: Ear
+    /// Added to every frame: which language to expect.
+    language: Vec<f32>
+    stacks: Vec<ZapStack>
+    last: Evener
+}
+
+struct ZapStack {
+    name: str
+    dim: u64
+    /// Rows of the stream that are one row here.
+    pace: u64
+    heads: u64
+    ask: u64
+    each: u64
+    /// Frames the filters see, or 0 in a stack without them.
+    taps: u64
+    first: f32
+    /// How much of the input and of each layer's answer goes back to the stream.
+    keep: Vec<f32>
+}
+
+/// Brings each row to the same loudness.
+struct Evener { scale: f32, least: f32 }
+
+/// Frequencies in the waves that tell distances apart.
+const WAVES: u64 = 64
+
+pub fn Zap.open(m: ModelFile) -> Zap needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let stacks: Vec<ZapStack> = []
+    let width = m.number("encoder_dim.0", 4096)?
+    for s in 0..m.number("n_stacks", 16)? {
+        let name = "encoder.encoders.$s"
+        let k = ZapStack {
+            dim: m.number("encoder_dim.$s", 4096)?
+            pace: m.number("downsampling_factor.$s", 64)?
+            heads: m.number("num_heads.$s", 64)?
+            ask: m.number("query_head_dim.$s", 999)?
+            each: m.number("value_head_dim.$s", 999)?
+            taps: m.number("cnn_module_kernel.$s", 255)?
+            first: m.floats("$name.input_scale", 1)?[0]
+            keep: m.floats("$name.residual_scales", m.number("num_encoder_layers.$s", 64)? + 1)?
+            name
+        }
+        if k.dim % 64 != 0 || k.dim == 0 || k.pace == 0 || SLOWEST % k.pace != 0 || k.heads == 0 || k.each % 8 != 0 || k.each == 0 || m.number("pos_head_dim.$s", 999)? != PLACE {
+            fail BadModel { why: "the encoder has a shape this program does not know" }
+        }
+        stacks.push(move k)
+    }
+    if stacks.len() == 0 || width * 2 != HEARD || m.number("output_downsampling_factor", 99)? != 2 { fail BadModel { why: "the encoder has a shape this program does not know" } }
+    Zap { ear: Ear.new(), language: m.floats("lang_embed.weight", width)?, last: Evener.open(m, "encoder.out_norm")?, stacks }
+}
+
+/// Every stack's pace divides this.
+const SLOWEST: u64 = 4
+
+fn Evener.open(m: ModelFile, name: str) -> Evener needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let least = m.floats("$name.eps", 1)?[0]
+    Evener { scale: m.floats("$name.scale", 1)?[0], least: std.f32.max(least * least, 1.0e-12) }
+}
+
+/// The mean of the squares.
+fn power(row: [f32]) -> f32 {
+    let s = wide(0.0)
+    let i: u64 = 0
+    while i < row.len() {
+        s = fma8(at8(row, i), at8(row, i), s)
+        i += 8
+    }
+    std.simd.f32x8.reduce_add(s) / row.len().to_f32()
+}
+
+fn times(mut row: [f32], k: f32) {
+    let i: u64 = 0
+    while i < row.len() {
+        put8(at8(row, i) * wide(k), mut row, i)
+        i += 8
+    }
+}
+
+fn Evener.run(e: Evener, mut x: [f32], dim: u64) {
+    for r in 0..x.len() / dim {
+        let k = e.scale / (power(x[r * dim..(r + 1) * dim]) + e.least).sqrt()
+        times(mut x[r * dim..(r + 1) * dim], k)
+    }
+}
+
+/// x += y * k
+fn add_some(mut x: [f32], y: [f32], k: f32) {
+    let i: u64 = 0
+    while i < x.len() {
+        put8(fma8(at8(y, i), wide(k), at8(x, i)), mut x, i)
+        i += 8
+    }
+}
+
+fn Zap.run(z: Zap, m: ModelFile, move sound: Vec<f32>, go: std.sync.Atomic<bool>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let n = frames_after(frames_in(sound.len()))
+    if n == 0 { return [] }
+    let width = z.language.len()
+    let all = (n + SLOWEST - 1) / SLOWEST * SLOWEST
+    let x = Vec.filled(n * width, 0.0f32)
+    z.start(m, sound, n, mut x)?
+    sound = []
+    // the last row stands in for the missing ones
+    for i in n * width..all * width { x.push(x[i - width]) }
+    let waves = distances(all)
+    for s in z.stacks { if !s.run(m, mut x, waves, go)? { return [] } }
+    x.truncate((n + 1) / 2 * HEARD)
+    z.last.run(mut x, HEARD)
+    x
+}
+
+/// The first layers: three small convolutions over the picture of bands and time, then one wide one.
+struct ZapFront { one: Plain, two: Plain, three: Plain, taps: Vec<f32>, taps_bias: Vec<f32>, grow: Plain, shrink: Plain, out: Dense }
+
+fn plain_of(m: ModelFile, name: str, cols: u64) -> Plain needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let p = m.part("$name.weight")?
+    let outs = p.rows * p.cols / cols
+    let bias: Vec<f32> = if m.has("$name.bias") { m.floats("$name.bias", outs)? } else { [] }
+    Plain.new(m.floats("$name.weight", outs * cols)?, cols, bias)
+}
+
+fn ZapFront.open(m: ModelFile) -> ZapFront needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    let e = "encoder_embed"
+    let grow = plain_of(m, "$e.convnext.pointwise_conv1", CHANNELS)?
+    ZapFront {
+        one: plain_of(m, "$e.conv.0", 9)?
+        two: plain_of(m, "$e.conv.3", 144)?
+        three: plain_of(m, "$e.conv.5", 576)?
+        taps: turned(m.floats("$e.convnext.depthwise_conv.weight", CHANNELS * 49)?, CHANNELS, 49)
+        taps_bias: m.floats("$e.convnext.depthwise_conv.bias", CHANNELS)?
+        shrink: plain_of(m, "$e.convnext.pointwise_conv2", grow.outs)?
+        grow
+        out: m.dense("$e.out", ACROSS * CHANNELS)?
+    }
+}
+
+fn Zap.start(z: Zap, m: ModelFile, sound: [f32], n: u64, mut x: [f32]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let f = ZapFront.open(m)?
+    let width = z.language.len()
+    if f.out.outs != width || f.one.outs != 16 || f.two.outs != 64 || f.three.outs != CHANNELS || f.shrink.outs != CHANNELS { fail BadModel { why: "its first layers do not fit" } }
+    std.tasks.par_for_chunks_mut(mut x, STRETCH * width) { i, mut part =>
+        f.stretch(z.ear, sound, n, i * STRETCH, mut part)
+        for r in 0..part.len() / width { add(mut part[r * width..(r + 1) * width], z.language) }
+    }
+}
+
+fn ZapFront.stretch(f: ZapFront, ear: Ear, sound: [f32], n: u64, from: u64, mut out: [f32]) {
+    let count = out.len() / f.out.outs
+    let near = Vec.filled((count + 6) * ACROSS * CHANNELS, 0.0f32)
+    let (first, last) = around(from, count, n)
+    let a = squares(ear.bands(sound, first, last), BANDS, 1, 1, 1, 1)
+    let x1 = Vec.filled(a.len() / 9 * 16, 0.0f32)
+    f.one.apply(a, mut x1)
+    swash(mut x1)
+    let b = squares(x1, BANDS, 16, 2, 2, 0)
+    let x2 = Vec.filled(b.len() / 144 * 64, 0.0f32)
+    f.two.apply(b, mut x2)
+    swash(mut x2)
+    let c = squares(x2, 39, 64, 1, 2, 0)
+    let row = ACROSS * CHANNELS
+    let at = (3 + first - from) * row
+    f.three.apply(c, mut near[at..at + c.len() / 576 * CHANNELS])
+    swash(mut near[at..at + c.len() / 576 * CHANNELS])
+    let y = Vec.filled(count * row, 0.0f32)
+    for t in 0..count { for p in 0..ACROSS { tap(f.taps, f.taps_bias, near[t * row..(t + 7) * row], p, mut y[t * row + p * CHANNELS..t * row + (p + 1) * CHANNELS]) } }
+    let hidden = Vec.filled(count * ACROSS * f.grow.outs, 0.0f32)
+    f.grow.apply(y, mut hidden)
+    swash(mut hidden)
+    f.shrink.apply(hidden, mut y)
+    add(mut y, near[3 * row..(3 + count) * row])
+    f.out.apply_fine(y, mut out)
+    times(mut out, 0.15)
+}
+
+/// How two frames 0 to t - 1 apart look to the network: for each distance WAVES cosines, and as many sines.
+/// Each wave is spread between its neighbours' frequencies, so that it fades with the distance.
+struct Distances { cos: Vec<f32>, sin: Vec<f32> }
+
+/// A turning pointer: cos and sin of an angle that grows by the same step each time.
+@derive(Copy)
+struct Turning { c: f64, s: f64, by_c: f64, by_s: f64 }
+
+fn Turning.new(step: f64) -> Turning { Turning { c: 1.0, s: 0.0, by_c: step.cos(), by_s: step.sin() } }
+
+fn Turning.on(t: Turning) -> Turning { Turning { c: t.c * t.by_c - t.s * t.by_s, s: t.s * t.by_c + t.c * t.by_s, by_c: t.by_c, by_s: t.by_s } }
+
+/// How far wave k turns from one frame to the next: from nothing to half a turn, most waves near nothing.
+fn wave(k: u64) -> f64 {
+    let low: f64 = 0.001
+    let (from, to) = (low.ln(), (1.0 + low).ln())
+    3.141592653589793 * ((from + (to - from) * k.to_f64() / (WAVES - 1).to_f64()).exp() - low)
+}
+
+fn distances(t: u64) -> Distances {
+    let f = Vec.filled(WAVES, 0.0f64)
+    for k in 1..WAVES { f[k] = wave(k) }
+    let w = Distances { cos: Vec.filled(t * WAVES, 1.0f32), sin: Vec.filled(t * WAVES, 0.0f32) }
+    for k in 0..WAVES {
+        let left = if k == 0 { f[1] - f[0] } else { f[k] - f[k - 1] }
+        let right = if k + 1 == WAVES { f[k] - f[k - 1] } else { f[k + 1] - f[k] }
+        let (a, b, c) = (Turning.new(f[k]), Turning.new(f[k] - right), Turning.new(f[k] + left))
+        let (kr, kl) = (2.0 / (left + right) / right, 2.0 / (left + right) / left)
+        for d in 1..t {
+            a = a.on()
+            b = b.on()
+            c = c.on()
+            let square = d.to_f64() * d.to_f64()
+            w.cos[d * WAVES + k] = (((a.c - b.c) * kr + (a.c - c.c) * kl) / square).to_f32()
+            w.sin[d * WAVES + k] = (((a.s - b.s) * kr + (a.s - c.s) * kl) / square).to_f32()
+        }
+    }
+    w
+}
+
+/// False if `go` turned false before it was done.
+fn ZapStack.run(s: ZapStack, m: ModelFile, mut x: [f32], waves: Distances, go: std.sync.Atomic<bool>) -> bool needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let across = HEARD / 2 * s.pace
+    let t = x.len() / across
+    let both = m.floats("${s.name}.proj.weight", s.dim * across)?
+    let y = Vec.filled(t * s.dim, 0.0f32)
+    Plain.new(both, across, []).apply_all(x, mut y)
+    let sum = Vec.filled(y.len(), 0.0f32)
+    add_some(mut sum, y, s.keep[0])
+    times(mut y, s.first)
+    for i in 1..s.keep.len() {
+        if !go.load(.Acquire) { return false }
+        s.layer(m, "${s.name}.layers.${i - 1}", mut y, waves)?
+        add_some(mut sum, y, s.keep[i])
+    }
+    let more = Vec.filled(x.len(), 0.0f32)
+    Plain.new(turned(both, s.dim, across), s.dim, []).apply_all(sum, mut more)
+    add(mut x, more)
+    true
+}
+
+fn ZapStack.layer(s: ZapStack, m: ModelFile, name: str, mut x: [f32], waves: Distances) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let from = x.to_vec()
+    feed(m, "$name.feed_forward1", mut x, s.dim, true)?
+    s.hear(m, "$name.self_attn", from.clone(), mut x, waves)?
+    if s.taps > 0 {
+        s.convolve(m, "$name.conv_module", mut x)?
+        feed(m, "$name.feed_forward2", mut x, s.dim, true)?
+    }
+    blend(from, mut x, Vec.filled(s.dim, 0.25f32))
+    // As loud as all frames so far were, on average, with some made-up frames in front.
+    let (scale, more) = (m.floats("$name.norm.scale", 1)?[0], m.floats("$name.norm.offset", 1)?[0])
+    let (loud, count) = (m.floats("$name.norm.ballast_rms", 1)?[0], 100.0 * m.floats("$name.norm.ballast_frames", 1)?[0].abs())
+    let sum = count * loud * loud
+    for r in 0..x.len() / s.dim {
+        let row = r * s.dim
+        sum += power(x[row..row + s.dim])
+        let k = wide(scale * ((count + (r + 1).to_f32()) / std.f32.max(sum, 1.0e-12)).sqrt() + more)
+        let i = row
+        while i < row + s.dim {
+            put8(std.simd.f32x8.max(std.simd.f32x8.min(at8(x, i) * k, wide(5.0)), wide(-5.0)), mut x, i)
+            i += 8
+        }
+    }
+}
+
+/// Each row becomes the mean of itself and all before it, times k.
+fn means(mut x: [f32], k: [f32]) {
+    let dim = k.len()
+    let sum = Vec.filled(dim, 0.0f32)
+    for r in 0..x.len() / dim {
+        let part = wide(1.0 / (r + 1).to_f32())
+        let i: u64 = 0
+        while i < dim {
+            let v = at8(sum, i) + at8(x, r * dim + i)
+            put8(v, mut sum, i)
+            put8(v * part * at8(k, i), mut x, r * dim + i)
+            i += 8
+        }
+    }
+}
+
+/// x += what each frame hears from the others, and from the mean of all before it. `asking` decides who hears whom.
+fn ZapStack.hear(s: ZapStack, m: ModelFile, name: str, move asking: Vec<f32>, mut x: [f32], waves: Distances) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let (dim, heads, t) = (s.dim, s.heads, x.len() / s.dim)
+    let ask = m.dense("$name.qkp_in_proj", dim)?
+    let across = heads * (2 * s.ask + PLACE)
+    let size = heads * s.each
+    let (inp, out) = (m.dense("$name.vg_in_proj", dim)?, m.dense("$name.out_proj", size)?)
+    if ask.outs != across || inp.outs != 3 * size || out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    let shares = {
+        Evener.open(m, "$name.in_norm")?.run(mut asking, dim)
+        let y = Vec.filled(t * across, 0.0f32)
+        ask.apply_all(asking, mut y)
+        let k = 1.0 / s.ask.to_f32().sqrt()
+        for r in 0..t { for c in 0..heads * s.ask { y[r * across + c] *= k } }
+        // the distances ahead have the same cosines and sines as those behind, but for the sines' sign
+        let rel = m.floats("$name.rel_pos.weight", heads * PLACE * 2 * WAVES)?
+        let (even, odd) = (Vec.filled(t * heads * PLACE, 0.0f32), Vec.filled(t * heads * PLACE, 0.0f32))
+        let (of_cos, of_sin): (Vec<f32>, Vec<f32>) = ([], [])
+        for r in 0..heads * PLACE { for c in 0..WAVES {
+            of_cos.push(rel[r * 2 * WAVES + c])
+            of_sin.push(rel[(r * 2 + 1) * WAVES + c])
+        } }
+        Plain.new(of_cos, WAVES, []).apply(waves.cos[0..t * WAVES], mut even)
+        Plain.new(of_sin, WAVES, []).apply(waves.sin[0..t * WAVES], mut odd)
+        let wide_p = heads * PLACE
+        let p = Vec.filled((2 * t - 1) * wide_p, 0.0f32)
+        for d in 0..t { for c in 0..wide_p {
+            p[(t - 1 + d) * wide_p + c] = even[d * wide_p + c] + odd[d * wide_p + c]
+            p[(t - 1 - d) * wide_p + c] = even[d * wide_p + c] - odd[d * wide_p + c]
+        } }
+        who_hears_whom(y, p, heads, s.ask, ZAP_FAR)
+    }
+    // The values, their gates in and out.
+    let z = Vec.filled(t * 3 * size, 0.0f32)
+    inp.apply_all(x, mut z)
+    let (values, gates) = (Vec.filled(t * size, 0.0f32), Vec.filled(t * size, 0.0f32))
+    for r in 0..t {
+        let i: u64 = 0
+        while i < size {
+            let at = r * 3 * size + i
+            put8(at8(z, at) * sigmoid8(at8(z, at + size)), mut values, r * size + i)
+            put8(sigmoid8(at8(z, at + 2 * size)), mut gates, r * size + i)
+            i += 8
+        }
+    }
+    z = values.clone()
+    means(mut z, m.floats("$name.weighted_mean.weights", size)?)
+    std.tasks.par_for_chunks_mut(mut x, PORTION * dim) { i, mut part =>
+        let rows = part.len() / dim
+        let o = Vec.filled(rows * size, 0.0f32)
+        for h in 0..heads { shares[i].gather(h, heads, values, Values { t, apart: size }, h * s.each, s.each, mut o) }
+        let c: u64 = 0
+        while c < o.len() {
+            put8((at8(o, c) + at8(z, i * PORTION * size + c)) * at8(gates, i * PORTION * size + c), mut o, c)
+            c += 8
+        }
+        let y = Vec.filled(part.len(), 0.0f32)
+        out.apply(o, mut y)
+        add(mut part, y)
+    }
+}
+
+/// Panels of 64 frames heard on each side of a frame's own.
+const ZAP_FAR: u64 = 99
+
+/// x += the convolution of x over the frames so far.
+fn ZapStack.convolve(s: ZapStack, m: ModelFile, name: str, mut x: [f32]) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    let dim = s.dim
+    let (inp, out) = (m.dense("$name.in_proj", dim)?, m.dense("$name.out_proj", dim)?)
+    if inp.outs != 2 * dim || out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
+    let taps = turned(m.floats("$name.depthwise_conv.weight", dim * s.taps)?, dim, s.taps)
+    let t = x.len() / dim
+    let louder = x.to_vec()
+    times(mut louder, 3.0)
+    let z = Vec.filled(t * 2 * dim, 0.0f32)
+    inp.apply_all(louder, mut z)
+    // the rows, with empty ones in front for the first filters
+    let before = s.taps - 1
+    let rows = Vec.filled((before + t) * dim, 0.0f32)
+    for r in 0..t { add(mut rows[(before + r) * dim..(before + r + 1) * dim], z[r * 2 * dim..(r * 2 + 1) * dim]) }
+    let mean = rows[before * dim..rows.len()].to_vec()
+    means(mut mean, m.floats("$name.weighted_mean.weights", dim)?)
+    std.tasks.par_for_chunks_mut(mut x, SHARE * dim) { i, mut part =>
+        let h = Vec.filled(part.len(), 0.0f32)
+        for r in 0..part.len() / dim {
+            let at = i * SHARE + r
+            let c: u64 = 0
+            while c < dim {
+                let sum = [wide(0.0); 8]
+                for k in 0..8 { sum[k] = at8(mean, at * dim + c + 8 * k) }
+                for u in 0..s.taps { for k in 0..8 { sum[k] = fma8(at8(taps, u * dim + c + 8 * k), at8(rows, (at + u) * dim + c + 8 * k), sum[k]) } }
+                for k in 0..8 { put8(sum[k] * sigmoid8(at8(z, (at * 2 + 1) * dim + c + 8 * k)), mut h, r * dim + c + 8 * k) }
+                c += 64
+            }
+        }
+        silu(mut h)
+        let y = Vec.filled(part.len(), 0.0f32)
+        out.apply(h, mut y)
+        add(mut part, y)
+    }
+}
+
+test "distances look as the definition says" {
+    let w = distances(5)
+    for k in 0..WAVES { assert w.cos[k] == 1.0 && w.sin[k] == 0.0 }
+    // what the definition gives for the last wave at distance 4: both neighbours count the same there
+    let (here, by) = (wave(63), wave(63) - wave(62))
+    let want = (2.0 * (here * 4.0).cos() - ((here - by) * 4.0).cos() - ((here + by) * 4.0).cos()) / (by * by * 16.0)
+    assert (w.cos[4 * WAVES + 63].to_f64() - want).abs() < 1.0e-5
+}
+
+test "means are of all rows so far" {
+    let x = Vec.filled(24, 1.0f32)
+    for i in 8..16 { x[i] = 3.0 }
+    for i in 16..24 { x[i] = 5.0 }
+    means(mut x, Vec.filled(8, 2.0f32))
+    assert x[0] == 2.0 && x[8] == 4.0 && (x[23] - 6.0).abs() < 0.00001
+}

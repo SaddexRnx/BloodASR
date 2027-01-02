@@ -43,7 +43,7 @@ pub fn Front.open(m: ModelFile) -> Front needs { std.sys.Fs } fails { BadModel, 
 }
 
 /// Output frames for `n` feature frames.
-pub fn frames_after(n: u64) -> u64 { if n < 9 { 0 } else { (n - 7) / 2 + 1 } }
+pub fn frames_after(n: u64) -> u64 { if n < 9 { 0 } else { (n - 7) / 2 } }
 
 /// The 3 x 3 squares of a picture (time x across x deep), each as one row: every `down` frames and `over` places.
 fn squares(x: [f32], across: u64, deep: u64, down: u64, over: u64, edge: u64) -> Vec<f32> {
@@ -68,14 +68,21 @@ fn squares(x: [f32], across: u64, deep: u64, down: u64, over: u64, edge: u64) ->
     y
 }
 
+/// The wide convolution looks 3 frames back and ahead; past either end it sees zeros.
+fn around(from: u64, count: u64, n: u64) -> (u64, u64) { (from.saturating_sub(3), std.num.min(from + count + 3, n)) }
+
+/// What output frames `first` to `last` are made of.
+fn Ear.bands(ear: Ear, sound: [f32], first: u64, last: u64) -> Vec<f32> {
+    let bands = Vec.filled((2 * (last - first) + 7) * BANDS, 0.0f32)
+    for i in 0..bands.len() / BANDS { ear.frame(sound, 2 * first + i, mut bands[i * BANDS..(i + 1) * BANDS]) }
+    bands
+}
+
 /// Output frames from `from` on, as many as `out` holds, of `n` in all.
 pub fn Front.stretch(f: Front, ear: Ear, sound: [f32], n: u64, from: u64, mut out: [f32]) {
     let count = out.len() / f.out.outs
-    // The wide convolution looks 3 frames back and ahead; past either end it sees zeros.
-    let first = if from < 3 { 0 } else { from - 3 }
-    let last = std.num.min(from + count + 3, n)
-    let bands = Vec.filled((2 * (last - first) + 5) * BANDS, 0.0f32)
-    for i in 0..bands.len() / BANDS { ear.frame(sound, 2 * first + i, mut bands[i * BANDS..(i + 1) * BANDS]) }
+    let (first, last) = around(from, count, n)
+    let bands = ear.bands(sound, first, last)
     let a = squares(bands, BANDS, 1, 1, 1, 1)
     let x1 = Vec.filled(a.len() / 9 * 8, 0.0f32)
     f.one.apply(a, mut x1)
@@ -93,7 +100,7 @@ pub fn Front.stretch(f: Front, ear: Ear, sound: [f32], n: u64, from: u64, mut ou
     let at = (3 + first - from) * row
     for i in 0..x3.len() { near[at + i] = x3[i] }
     let y = Vec.filled(count * row, 0.0f32)
-    for t in 0..count { for p in 0..ACROSS { f.tap(near[t * row..(t + 7) * row], p, mut y[t * row + p * CHANNELS..t * row + (p + 1) * CHANNELS]) } }
+    for t in 0..count { for p in 0..ACROSS { tap(f.taps, f.taps_bias, near[t * row..(t + 7) * row], p, mut y[t * row + p * CHANNELS..t * row + (p + 1) * CHANNELS]) } }
     let hidden = Vec.filled(count * ACROSS * f.grow.outs, 0.0f32)
     f.grow.apply(y, mut hidden)
     swoosh_left(mut hidden)
@@ -104,19 +111,19 @@ pub fn Front.stretch(f: Front, ear: Ear, sound: [f32], n: u64, from: u64, mut ou
 }
 
 /// The 7 x 7 convolution at place `p` of the middle one of 7 frames.
-fn Front.tap(f: Front, near: [f32], p: u64, mut out: [f32]) {
+fn tap(taps: [f32], bias: [f32], near: [f32], p: u64, mut out: [f32]) {
     let row = ACROSS * CHANNELS
     let low = if p < 3 { 3 - p } else { 0 }
     let high = std.num.min(7, ACROSS + 3 - p)
     let i: u64 = 0
     while i < CHANNELS {
         let s = [wide(0.0); 4]
-        for k in 0..4 { s[k] = at8(f.taps_bias, i + 8 * k) }
+        for k in 0..4 { s[k] = at8(bias, i + 8 * k) }
         for t in 0..7 {
             for q in low..high {
                 let x = t * row + (p + q - 3) * CHANNELS + i
                 let w = (t * 7 + q) * CHANNELS + i
-                for k in 0..4 { s[k] = fma8(at8(f.taps, w + 8 * k), at8(near, x + 8 * k), s[k]) }
+                for k in 0..4 { s[k] = fma8(at8(taps, w + 8 * k), at8(near, x + 8 * k), s[k]) }
             }
         }
         for k in 0..4 { put8(s[k], mut out, i + 8 * k) }

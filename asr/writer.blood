@@ -6,8 +6,9 @@ pub struct Writer {
     /// A row of WIDTH numbers for every token.
     codes: Vec<u8>
     scale: Vec<f32>
-    /// Channels in groups of 4: for each output, 4 inputs of 2 tokens.
+    /// Channels in groups of 4: for each output, 4 inputs of 2 tokens, or of 3 with a look back.
     taps: Vec<f32>
+    back: Option<Back>
     memory: Option<Memory>
     /// Added to every row: which language to write.
     language: Vec<f32>
@@ -17,6 +18,10 @@ pub struct Writer {
     /// How many frames to go on after a token (0 to 4). Models without it look at every frame.
     pace: Option<Dense>
 }
+
+/// What the newer models have instead of a memory: the same look at three tokens for each of the last four,
+/// put together by a filter for each channel and a gated network.
+struct Back { taps: Vec<f32>, bias: Vec<f32>, inp: Dense, out: Dense, gate: f32 }
 
 struct Memory { inp: Dense, state: Dense, out: Dense, gate: f32 }
 
@@ -37,6 +42,9 @@ struct Draft {
 }
 
 const WIDTH: u64 = 512
+/// Tokens in one look, and looks, of the newer models.
+const TOKENS: u64 = 3
+const LOOKS: u64 = 4
 /// The token that means "nothing new".
 const NOTHING: u64 = 0
 /// Tokens in a row without going on, at most.
@@ -45,7 +53,8 @@ const RUN: u64 = 5
 const DRAFTS: u64 = 4
 
 pub fn Writer.open(m: ModelFile) -> Writer needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
-    if m.number("context", 99)? != 2 { fail BadModel { why: "the writer has a shape this program does not know" } }
+    let looks_back = m.has("decoder.conv2_dw.weight")
+    if m.number("context", 99)? != (if looks_back { TOKENS + LOOKS - 1 } else { 2 }) || (looks_back && m.number("dec_conv2_k", 99)? != LOOKS) { fail BadModel { why: "the writer has a shape this program does not know" } }
     let words = m.codes("decoder.embedding.weight")?
     if words.four || words.cols != WIDTH { fail BadModel { why: "the writer has a shape this program does not know" } }
     let l = "decoder.lstm"
@@ -60,7 +69,16 @@ pub fn Writer.open(m: ModelFile) -> Writer needs { std.sys.Fs } fails { BadModel
         })
     }
     let w = Writer {
-        taps: m.grid("decoder.conv.weight", WIDTH, 8)?
+        taps: if looks_back { m.floats("decoder.conv.weight", WIDTH * 4 * TOKENS)? } else { m.grid("decoder.conv.weight", WIDTH, 8)? }
+        back: if looks_back {
+            .Some(Back {
+                taps: m.floats("decoder.conv2_dw.weight", WIDTH * LOOKS)?
+                bias: m.floats("decoder.conv2_dw.bias", WIDTH)?
+                inp: m.dense("decoder.conv2_in", WIDTH)?
+                out: m.dense("decoder.conv2_out", WIDTH / 2)?
+                gate: m.floats("decoder.conv2_gate.g", 1)?[0]
+            })
+        } else { .None }
         memory
         language: if m.has("lang_dec.weight") { m.floats("lang_dec.weight", WIDTH)? } else { [] }
         from_heard: m.dense("joiner.encoder_proj", HEARD)?
@@ -93,7 +111,7 @@ fn Writer.catch_up(w: Writer, mut drafts: [Draft]) {
     if n == 0 { return }
     let rows = Vec.filled(n * WIDTH, 0.0f32)
     let near = Vec.filled(2 * WIDTH, 0.0f32)
-    for i in 0..n {
+    if w.back is .Some(b) { for i in 0..n { w.look_back(b, drafts[late[i]], mut rows[i * WIDTH..(i + 1) * WIDTH]) } } else { for i in 0..n {
         w.word(drafts[late[i]].before, mut near[0..WIDTH])
         w.word(drafts[late[i]].last, mut near[WIDTH..2 * WIDTH])
         for c in 0..WIDTH {
@@ -101,7 +119,7 @@ fn Writer.catch_up(w: Writer, mut drafts: [Draft]) {
             for k in 0..4 { sum += w.taps[c * 8 + 2 * k] * near[c / 4 * 4 + k] + w.taps[c * 8 + 2 * k + 1] * near[WIDTH + c / 4 * 4 + k] }
             rows[i * WIDTH + c] = std.f32.max(sum, 0.0)
         }
-    }
+    } }
     if w.memory is .Some(m) {
         let words = Vec.filled(n * WIDTH, 0.0f32)
         let states = Vec.filled(n * WIDTH, 0.0f32)
@@ -129,6 +147,30 @@ fn Writer.catch_up(w: Writer, mut drafts: [Draft]) {
         drafts[late[i]].ready = ready[i * WIDTH..(i + 1) * WIDTH].to_vec()
         drafts[late[i]].behind = false
     }
+}
+
+/// What the newer models read out of the last tokens of a draft.
+fn Writer.look_back(w: Writer, b: Back, d: Draft, mut row: [f32]) {
+    let count = TOKENS + LOOKS - 1
+    let near = Vec.filled(count * WIDTH, 0.0f32)
+    let had = d.tokens.len()
+    for i in 0..count { w.word(if had + i >= count { d.tokens[had + i - count].id } else { NOTHING }, mut near[i * WIDTH..(i + 1) * WIDTH]) }
+    let mixed = b.bias.clone()
+    for u in 0..LOOKS {
+        for c in 0..WIDTH {
+            let sum: f32 = 0.0
+            for k in 0..4 { for j in 0..TOKENS { sum += w.taps[(c * 4 + k) * TOKENS + j] * near[(u + j) * WIDTH + c / 4 * 4 + k] } }
+            row[c] = std.f32.max(sum, 0.0)
+            mixed[c] += b.taps[c * LOOKS + u] * row[c]
+        }
+    }
+    let both = Vec.filled(WIDTH, 0.0f32)
+    b.inp.apply(mixed, mut both)
+    let half = WIDTH / 2
+    silu(mut both[half..WIDTH])
+    for c in 0..half { both[c] *= both[half + c] }
+    b.out.apply(both[0..half], mut mixed)
+    for c in 0..WIDTH { row[c] += b.gate * mixed[c] }
 }
 
 fn Draft.write(mut d: Draft, id: u64, frame: u64) {

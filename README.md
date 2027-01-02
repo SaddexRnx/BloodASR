@@ -25,7 +25,7 @@ and your sound is sent nowhere.
 - **On Android.** A keyboard that writes what you say, in any app, and an app for voice messages.
 - **In your browser.** An extension that types into any text box, and puts live captions on the videos you watch.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
-- **23 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
+- **68 languages.** Each one is fetched once, about 30 MB. After that, no internet is needed. With two or more, the app
   finds out by itself which one you speak.
 - **Light.** The Windows app takes 10 to 14 MB of memory while it listens on an old, low-resource PC. No graphics card.
 
@@ -44,7 +44,7 @@ published as [TinyASR](https://github.com/dkaraush/tinyasr).
   the bar.
 - **Alt + C** writes live captions for what the tab plays, also in full screen. Afterwards the whole text is there, to copy or
   to save as subtitles.
-- All 23 languages, each fetched once. The engine runs inside the extension, and no sound is sent anywhere.
+- All 68 languages, each fetched once. The engine runs inside the extension, and no sound is sent anywhere.
 - It sees no page until you press the keys or its button, and then only that tab.
 
 ### Install it in Chrome, Edge, Brave or Opera
@@ -113,7 +113,7 @@ shows how to turn on the keyboard. SHA-256 of version 0.4.0:
 **[bloodasr.sdxrnx.xyz/app](https://bloodasr.sdxrnx.xyz/app/)** runs on phones, tablets and computers, with nothing to install. The engine is the same one, built
 for browsers: it works on your device, and your sound is sent nowhere.
 
-- All 23 languages, and it can find out by itself which one you speak. Each is fetched once and kept on your device.
+- All 68 languages, and it can find out by itself which one you speak. Each is fetched once and kept on your device.
 - Speak, or open a recording, a voice message or a video. Click a word to hear it, correct the text, save subtitles.
 - After the first visit it opens without internet. Put it on your home screen; on Android you can then share a voice message
   from another app to it.
@@ -206,7 +206,7 @@ from 9.8 to 14.2 MB, taken with version 0.2. With the window open, all memory th
 counting cannot be compared with each other, or with the table above.
 
 <details>
-<summary><b>Accuracy in all 23 languages</b></summary>
+<summary><b>Accuracy in all 68 languages</b></summary>
 
 <br>
 
@@ -269,7 +269,7 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26, Python with NumPy, 
 
 ```sh
 blood test               # the unit tests
-tools/release.sh out     # gets the models and makes the Linux files for all 23 languages
+tools/release.sh out     # gets the models and makes the Linux files for all 68 languages
 ```
 
 The Windows app is built on Linux too, with clang 18, lld 18, MinGW-w64 and Python with fontTools:

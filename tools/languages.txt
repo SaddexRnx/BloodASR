@@ -1,23 +1,68 @@
-ar ar ar
-en-es-it-pt es es
-en-es-it-pt it it
-en-es-it-pt pt pt
-en-fa fa fa
-en-km km km
-en-ru-uk en en
-en-ru-uk ru ru
-en-ru-uk uk uk
-fr-de fr fr
-fr-de de de
-hi-mr-ur hi hi
-hi-mr-ur mr mr
-hi-mr-ur ur ur
-id-ms id id
-id-ms ms ms
-pl-cs-sk pl pl
-pl-cs-sk cs cs
-pl-cs-sk sk sk
-tr-az tr tr
-tr-az az az
-uz uz-Latn uz
-zh zh-Hans zh
+ar ar ar | Arabic | العربية
+en-es-it-pt es es | Spanish | Español
+en-es-it-pt it it | Italian | Italiano
+en-es-it-pt pt pt | Portuguese | Português
+en-fa fa fa | Persian | فارسی
+en-km km km | Khmer | ខ្មែរ
+en-ru-uk en en | English | English
+en-ru-uk ru ru | Russian | Русский
+en-ru-uk uk uk | Ukrainian | Українська
+fr-de fr fr | French | Français
+fr-de de de | German | Deutsch
+hi-mr-ur hi hi | Hindi | हिन्दी
+hi-mr-ur mr mr | Marathi | मराठी
+hi-mr-ur ur ur | Urdu | اردو
+id-ms id id | Indonesian | Bahasa Indonesia
+id-ms ms ms | Malay | Bahasa Melayu
+pl-cs-sk pl pl | Polish | Polski
+pl-cs-sk cs cs | Czech | Čeština
+pl-cs-sk sk sk | Slovak | Slovenčina
+tr-az tr tr | Turkish | Türkçe
+tr-az az az | Azerbaijani | Azərbaycanca
+uz uz-Latn uz | Uzbek | Oʻzbekcha
+zh zh-Hans zh | Chinese | 中文
+yue yue yue | Cantonese | 粵語
+vi vi vi | Vietnamese | Tiếng Việt
+ko ko ko | Korean | 한국어
+ja ja ja | Japanese | 日本語
+bn bn bn | Bengali | বাংলা
+ta-te-kn-ml ta ta | Tamil | தமிழ்
+ta-te-kn-ml te te | Telugu | తెలుగు
+ta-te-kn-ml kn kn | Kannada | ಕನ್ನಡ
+ta-te-kn-ml ml ml | Malayalam | മലയാളം
+gu-bn-pa-si-or-as gu gu | Gujarati | ગુજરાતી
+gu-bn-pa-si-or-as pa pa | Punjabi | ਪੰਜਾਬੀ
+gu-bn-pa-si-or-as or or | Odia | ଓଡ଼ିଆ
+gu-bn-pa-si-or-as as as | Assamese | অসমীয়া
+th-lo th th | Thai | ไทย
+th-lo lo lo | Lao | ລາວ
+am am am | Amharic | አማርኛ
+my my my | Burmese | မြန်မာ
+ro-sq ro ro | Romanian | Română
+nl-sv-no-da-is-af nl nl | Dutch | Nederlands
+nl-sv-no-da-is-af sv sv | Swedish | Svenska
+nl-sv-no-da-is-af no-Bokmål no | Norwegian | Norsk bokmål
+nl-sv-no-da-is-af da da | Danish | Dansk
+nl-sv-no-da-is-af is is | Icelandic | Íslenska
+nl-sv-no-da-is-af af af | Afrikaans | Afrikaans
+kk-ky kk kk | Kazakh | Қазақша
+kk-ky ky ky | Kyrgyz | Кыргызча
+ku ku-Sorani ckb | Kurdish (Sorani) | کوردیی ناوەندی
+el el el | Greek | Ελληνικά
+hu-fi-et hu hu | Hungarian | Magyar
+hu-fi-et fi fi | Finnish | Suomi
+hu-fi-et et et | Estonian | Eesti
+bg-sr-hr-bs-sl-mk sr sr | Serbian | Српски
+bg-sr-hr-bs-sl-mk hr hr | Croatian | Hrvatski
+bg-sr-hr-bs-sl-mk bs bs | Bosnian | Bosanski
+bg-sr-hr-bs-sl-mk sl sl | Slovenian | Slovenščina
+bg-sr-hr-bs-sl-mk mk mk | Macedonian | Македонски
+bg-sr-hr-bs-sl-mk bg bg | Bulgarian | Български
+tg tg tg | Tajik | Тоҷикӣ
+he he he | Hebrew | עברית
+ka-hy hy hy | Armenian | Հայերեն
+ka-hy ka ka | Georgian | ქართული
+mn mn mn | Mongolian | Монгол
+be be be | Belarusian | Беларуская
+lt-lv lt lt | Lithuanian | Lietuvių
+lt-lv lv lv | Latvian | Latviešu

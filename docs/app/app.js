@@ -12,9 +12,10 @@ $("levels").innerHTML = "<i></i>".repeat(12);
 const minutes = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, "0")}`;
 const say = text => { $("message").textContent = text; };
 const goes_left = text => (text.match(/[\u0590-\u08ff]/g)?.length ?? 0) * 2 > (text.match(/\p{L}/gu)?.length ?? 0) - (text.match(/[\u0590-\u08ff]/g)?.length ?? 0);
-const ends = w => /[.?!…。？！؟۔।]$/.test(w);
-const wide = list => /[\u4e00-\u9fff]/.test(list.find(w => /\p{L}/u.test(w[0]))?.[0] ?? "");
-const joined = list => list.map(w => w[0]).join(wide(list) ? "" : " ").replace(/ +/g, " ");
+const ends = w => /[.?!…。？！؟۔।։။።]$/.test(w);
+/// Chinese and Japanese have no spaces between words.
+const gap = w => /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]$/.test(w[0]) ? "" : " ";
+const joined = list => list.map(w => w[0] + gap(w)).join("").replace(/ +/g, " ").trim();
 
 const many = () => automatic && here.length > 1;
 
@@ -50,7 +51,7 @@ function paragraphs() {
 }
 
 function show() {
-  const box = $("text"), gap = wide(words) ? "" : " ";
+  const box = $("text");
   box.className = state === "idle" ? "" : "live";
   box.replaceChildren(...paragraphs().map(list => {
     const p = document.createElement("p"), t = document.createElement("time"), s = document.createElement("span");
@@ -60,7 +61,7 @@ function show() {
       b.textContent = words[i][0];
       b.dataset.i = i;
       if (player && state === "idle") b.className = "heard";
-      s.append(b, gap);
+      s.append(b, gap(words[i]));
     }
     p.dir = goes_left(s.textContent) ? "rtl" : "ltr";
     p.append(t, s);
@@ -304,7 +305,9 @@ $("edit").onclick = () => {
 function languages() {
   $("automatic").className = many() ? "on" : "";
   $("automatic").disabled = here.length < 2;
-  $("languages").replaceChildren(...LANGUAGES.map(([code, name, own]) => {
+  const wanted = $("seek").value.trim().toLowerCase(), first = c => here.includes(c) ? 0 : c === guess ? 1 : 2;
+  const some = LANGUAGES.filter(l => `${l[1]} ${l[2]}`.toLowerCase().includes(wanted)).sort((a, b) => first(a[0]) - first(b[0]));
+  $("languages").replaceChildren(...some.map(([code, name, own]) => {
     const b = document.createElement("button"), t = document.createElement("b"), s = document.createElement("span");
     t.textContent = own;
     s.textContent = name;
@@ -325,7 +328,8 @@ function languages() {
   look();
 }
 $("automatic").onclick = () => { automatic = true; store.set("automatic", "1"); $("sheet").close(); languages(); with_language(() => {}); };
-$("settings").onclick = () => { languages(); $("sheet").showModal(); };
+$("seek").oninput = languages;
+$("settings").onclick = () => { $("seek").value = ""; languages(); $("sheet").showModal(); };
 $("done").onclick = () => $("sheet").close();
 $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
 $("tidy").checked = tidy;

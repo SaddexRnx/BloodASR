@@ -1,10 +1,26 @@
 namespace asr
 
-/// Sound to 25 rows of 512 numbers a second. Six stacks of layers, each at its own pace:
+/// Sound to 25 rows of 512 numbers a second. The models come with one of two kinds of network.
+pub enum Encoder { Older(Zip), Newer(Zap) }
+
+pub fn Encoder.open(m: ModelFile) -> Encoder needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+    if m.setting("arch") == "1" { .Newer(Zap.open(m)?) } else { .Older(Zip.open(m)?) }
+}
+
+/// What the encoder makes of a piece of sound (16,000 samples a second): rows of HEARD numbers, 25 a second.
+/// Nothing if `go` turns false before it is done.
+pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>, go: std.sync.Atomic<bool>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+    match e {
+        .Older(z) => z.run(m, move sound, go)?
+        .Newer(z) => z.run(m, move sound, go)?
+    }
+}
+
+/// The first kind, Zipformer: sound to 25 rows of 512 numbers a second. Six stacks of layers, each at its own pace:
 /// 50, 25, 12.5, 6.25, 12.5 and 25 frames a second.
 ///
 /// Only the plan is kept in memory. The weights, 37 MB of them, pass through a small part at a time.
-pub struct Encoder {
+pub struct Zip {
     ear: Ear
     /// Added to every frame: which language to expect.
     language: Vec<f32>
@@ -25,7 +41,7 @@ struct Stack {
 /// Numbers in a row of the encoder's answer.
 pub const HEARD: u64 = 512
 
-pub fn Encoder.open(m: ModelFile) -> Encoder needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
+fn Zip.open(m: ModelFile) -> Zip needs { std.sys.Fs } fails { BadModel, std.sys.IoError } {
     let stacks: Vec<Stack> = []
     for s in 0..m.number("n_stacks", 16)? {
         let dim = m.number("encoder_dim.$s", 4096)?
@@ -43,7 +59,7 @@ pub fn Encoder.open(m: ModelFile) -> Encoder needs { std.sys.Fs } fails { BadMod
         })
     }
     if stacks.len() == 0 { fail BadModel { why: "the encoder has no layers" } }
-    Encoder {
+    Zip {
         ear: Ear.new()
         language: m.floats("lang_embed.weight", stacks[0].dim)?
         last: shares_of(m.floats("encoder.downsample_output.bias", 2)?)
@@ -97,9 +113,7 @@ fn Stack.mix(s: Stack, w: Waiting, y: [f32]) -> Waiting {
     Waiting { dim: s.dim, x }
 }
 
-/// What the encoder makes of a piece of sound (16,000 samples a second): rows of HEARD numbers, 25 a second.
-/// Nothing if `go` turns false before it is done.
-pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>, go: std.sync.Atomic<bool>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+fn Zip.run(e: Zip, m: ModelFile, move sound: Vec<f32>, go: std.sync.Atomic<bool>) -> Vec<f32> needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
     let n = frames_after(frames_in(sound.len()))
     if n == 0 { return [] }
     let now = e.start(m, sound, n)?
@@ -122,7 +136,7 @@ pub fn Encoder.run(e: Encoder, m: ModelFile, move sound: Vec<f32>, go: std.sync.
 }
 
 /// The first rows, `n` of them, out of the sound.
-fn Encoder.start(e: Encoder, m: ModelFile, sound: [f32], n: u64) -> Waiting needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+fn Zip.start(e: Zip, m: ModelFile, sound: [f32], n: u64) -> Waiting needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
     let front = Front.open(m)?
     let dim = e.language.len()
     if front.out.outs != dim { fail BadModel { why: "its first layers do not fit" } }

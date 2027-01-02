@@ -1,14 +1,14 @@
 #!/bin/sh
 # Builds the Android app.
 #
-#   tools/build-android.sh OUT      OUT/bloodasr-0.4.0.apk
+#   tools/build-android.sh OUT      OUT/bloodasr-0.5.0.apk
 #
 # Needs Blood, Java, and in ANDROID_HOME: platforms/android-35, build-tools/35.0.0 and ndk/27.3.13750724.
 # KEY is the file with the key to sign it with and KEY_PASSWORD its password; without them it is signed for
 # trying out only. An update has to be signed with the same key as the version before it.
 set -eu
 cd "$(dirname "$0")/.."
-version=0.4.0 number=7
+version=0.5.0 number=8
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"

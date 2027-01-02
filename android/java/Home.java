@@ -295,14 +295,14 @@ public final class Home extends Activity {
 
         in.addView(option("Automatic", here.size() > 1 ? "Finds out which of your languages you speak" : "Get two languages or more to use this", chosen.isEmpty(), here.size() > 1, on -> { Languages.choose(this, on ? "" : here.get(0)); languages(); }));
         if (!here.isEmpty()) in.addView(look.text("On this phone", 15, look.bold, look.ink), look.at(-1, 0, 0, 20, 26, 20, 4));
-        for (Languages.Language l : List23.ALL) if (here.contains(l.code)) {
+        for (Languages.Language l : LanguageList.ALL) if (here.contains(l.code)) {
             View row = language(l, l.name.equals(l.own) ? "" : l.name, l.code.equals(chosen) ? R.drawable.done : 0, "", () -> { Languages.choose(this, l.code); languages(); });
             row.setOnLongClickListener(v -> { drop(l); return true; });
             in.addView(row);
         }
-        in.addView(look.text(List23.ALL.length - here.size() + (here.isEmpty() ? " languages, about 30 MB each" : " more, about 30 MB each"), 15, look.bold, look.ink), look.at(-1, 0, 0, 20, 26, 20, 4));
+        in.addView(look.text(LanguageList.ALL.length - here.size() + (here.isEmpty() ? " languages, about 30 MB each" : " more, about 30 MB each"), 15, look.bold, look.ink), look.at(-1, 0, 0, 20, 26, 20, 4));
         String mine = java.util.Locale.getDefault().getLanguage();
-        for (int turn = 0; turn < 2; turn++) for (Languages.Language l : List23.ALL) {
+        for (int turn = 0; turn < 2; turn++) for (Languages.Language l : LanguageList.ALL) {
             // the phone's own language first
             if (here.contains(l.code) || l.code.equals(mine) != (turn == 0)) continue;
             in.addView(language(l, l.name.equals(l.own) ? "" : l.name, R.drawable.get, l.code.equals(fetching) ? share >= 1 ? "Making it ready" : Math.round(share * 100) + "%" : "", () -> get(l)));

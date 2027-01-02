@@ -5,9 +5,9 @@ const when = Number(location.hash.slice(1));
 let text = null;
 
 const minutes = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, "0")}`;
-const chinese = w => /[\u4e00-\u9fff]/.test(w);
-const ends = w => /[.?!…。？！؟۔।]$/.test(w);
-const join = list => list.reduce((s, w) => s + (s && !chinese(w[0]) ? " " : "") + w[0], "");
+const together = w => /[\u3040-\u30ff\u4e00-\u9fff]/.test(w);
+const ends = w => /[.?!…。？！؟۔।։။።]$/.test(w);
+const join = list => list.reduce((s, w) => s + (s && !together(w[0]) ? " " : "") + w[0], "");
 
 function paragraphs() {
   const all = [];

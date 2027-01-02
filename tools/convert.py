@@ -162,6 +162,12 @@ def language_ids(m, k):
     return [i for i in ids if i < shared or codes[i].any()]
 
 
+def one_scale(v):
+    """Real numbers as bytes with one scale a row, as the engine wants 8-bit matrices."""
+    scale = np.maximum(np.abs(v).max(1, keepdims=True) / 127, 1e-9).astype(np.float32)
+    return np.round(v / scale).astype(np.int8), scale
+
+
 def main(model, vad, lang, out):
     m = Tzf(model)
     n = m.numbers["n_langs"]
@@ -179,8 +185,22 @@ def main(model, vad, lang, out):
             d, kind, codes, scale = keep.pop(name)
             v = (codes * np.repeat(scale, codes.shape[1] // scale.shape[1], 1))[k, :d[1]] if kind != "f32" else codes.reshape(d)[k]
             w.floats(name, v)
+    newer = m.texts.get("arch") == "zapformer"
     for name, (d, kind, v, scale) in keep.items():
         if name.startswith("eou_head"):
+            continue
+        if newer and name.startswith("encoder_embed.conv."):
+            # the first layers in the order the engine walks the picture (time, frequency, channel)
+            if name.endswith("weight"):
+                v = v.reshape(d).transpose(0, 2, 3, 1)
+            w.floats(name, v)
+            continue
+        if name == "joiner.duration_linear.weight" and kind == "f32":
+            w.codes(name, "int8", *one_scale(v.reshape(d)), d[1])
+            continue
+        if kind == "int8" and scale.shape[1] > 1:
+            whole = v * np.repeat(scale, v.shape[1] // scale.shape[1], 1)
+            w.codes(name, kind, *one_scale(whole[:, :d[1]]), d[1])
             continue
         if kind == "f32":
             w.floats(name, v)

@@ -5,7 +5,7 @@ namespace app
 
 @derive(Copy, Eq) enum Shown { Notes, Settings }
 
-const VERSION: str = "0.3.0"
+const VERSION: str = "0.5.0"
 const KEY_NAMES: [str; 3] = ["Ctrl + Win", "Right Ctrl", "F8"]
 const LEVELS: u64 = 16
 /// Keys held for less than this start and stop the microphone, instead of having to stay down.
