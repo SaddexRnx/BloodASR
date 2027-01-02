@@ -1,46 +1,15 @@
+# Builds the Mac app and uses it on a real Mac: a recording, and a voice from a microphone into another program.
 name: mac
 on:
   push:
-    branches: [mac]
+    paths: ["app/**", "asr/**", "tools/*mac*", ".github/workflows/mac.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  # The speech engine on an Apple processor. The window and the keys come later.
-  engine:
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install Blood
-        run: |
-          curl -fsSL https://blood-lang.org/install.sh -o install.sh
-          sh install.sh --version 0.0.26
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - name: Unit tests
-        run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu
-          sed -i '' 's/VNNI: bool = .*/VNNI: bool = false/' asr/build_kind.blood
-          blood test
-      - name: Get a model
-        run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy
-          base=https://raw.githubusercontent.com/dkaraush/tinyasr/main/models
-          curl -fsSL "$base/en-ru-uk.tzf.gz" | gunzip > pack.tzf
-          curl -fsSL "$base/silero_vad.onnx.gz" | gunzip > silero_vad.onnx
-          /tmp/v/bin/python tools/convert.py pack.tzf silero_vad.onnx en en.asr
-      - name: Write down a recording
-        run: |
-          blood build asr.main -o bloodasr --opt 3
-          ls -l bloodasr
-          ./bloodasr squeeze en.asr en.small
-          for i in 1 2 3; do /usr/bin/time -l ./bloodasr --model en.small bench/atoms.wav > text.txt 2> time.txt; grep -E "real|maximum resident|peak" time.txt; done
-          cat text.txt
-          grep -q "Everything in the universe is made of matter" text.txt
   app:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Install Blood
@@ -51,22 +20,62 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q fonttools brotli
           echo "/tmp/v/bin" >> "$GITHUB_PATH"
+          sysctl -n machdep.cpu.brand_string hw.ncpu; sw_vers
       - name: Build
         run: tools/build-mac.sh /tmp/out
-      - name: Write down a recording, and take a picture
-        run: |
-          mkdir -p /tmp/data
-          printf 'language=ar\nkeys=0\n' > /tmp/data/settings.txt
-          BLOODASR_FOLDER=/tmp/data /tmp/out/BloodASR.app/Contents/MacOS/BloodASR "$PWD/bench/arabic.m4a" > /tmp/app.log 2>&1 &
-          for i in $(seq 90); do ls /tmp/data/notes/*.txt >/dev/null 2>&1 && break; sleep 1; done
-          sleep 2
-          screencapture -x /tmp/mac.png || true
-          footprint -p BloodASR 2>/dev/null | head -5 || true
-          cat /tmp/app.log /tmp/data/notes/*.txt
-          grep -q "التعلم" /tmp/data/notes/*.txt
       - name: Pack
-        if: always()
-        run: cd /tmp/out && ditto -c -k --keepParent BloodASR.app /tmp/BloodASR-mac.zip
+        run: cd /tmp/out && ditto -c -k --keepParent BloodASR.app BloodASR-mac.zip && ls -l
+      - uses: actions/upload-artifact@v4
+        with: { name: BloodASR-mac, path: /tmp/out/BloodASR-mac.zip }
+      - name: Write down recordings
+        run: |
+          mkdir -p /tmp/pictures
+          try() {
+            mkdir -p /tmp/$1; printf "language=$1\nkeys=0\n" > /tmp/$1/settings.txt
+            BLOODASR_FOLDER=/tmp/$1 /tmp/out/BloodASR.app/Contents/MacOS/BloodASR "$PWD/$2" > /tmp/$1.log 2>&1 &
+            for i in $(seq 90); do ls /tmp/$1/notes/*.txt >/dev/null 2>&1 && break; sleep 1; done
+            sleep 3
+            screencapture -x /tmp/pictures/$1.png || true
+            footprint -p BloodASR 2>/dev/null | head -4 || true
+            cat /tmp/$1.log /tmp/$1/notes/*.txt
+            pkill -x BloodASR || true
+            sleep 1
+            grep -q "$3" /tmp/$1/notes/*.txt
+          }
+          try ar bench/arabic.m4a "التعلم"
+          try en bench/atoms.wav "tiny particles called atoms"
+      - name: A microphone that plays what we want
+        run: |
+          brew install --quiet blackhole-2ch switchaudio-osx
+          sudo killall coreaudiod || true
+          sleep 4
+          SwitchAudioSource -a
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+      - name: Say yes to the two questions of the Mac
+        run: |
+          yes_to() { sudo sqlite3 "$1/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$2', 'xyz.sdxrnx.bloodasr', 0, 2, 4, 1, 'UNUSED', 0);"; }
+          yes_to "$HOME" kTCCServiceMicrophone
+          yes_to "" kTCCServiceAccessibility
+          sudo killall tccd || true
+      - name: Speak into another program
+        run: |
+          swiftc tools/mac-hold.swift -o /tmp/hold
+          open --env BLOODASR_FOLDER=/tmp/en /tmp/out/BloodASR.app
+          sleep 8
+          screencapture -x /tmp/pictures/open.png
+          osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document'
+          sleep 3
+          /tmp/hold 9 &
+          sleep 1
+          (sleep 4; screencapture -x /tmp/pictures/speaking.png) &
+          afplay bench/atoms.wav
+          wait %1 || true
+          sleep 5
+          screencapture -x /tmp/pictures/typed.png
+          osascript -e 'tell application "TextEdit" to get text of document 1' | tee /tmp/typed.txt
+          footprint -p BloodASR 2>/dev/null | head -4 || true
+          grep -q "tiny particles called atoms" /tmp/typed.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: BloodASR-mac, path: "/tmp/*mac*" }
+        with: { name: pictures, path: /tmp/pictures }

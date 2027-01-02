@@ -7,8 +7,10 @@ cd "$(dirname "$0")/.."
 out=$1
 work=$(mktemp -d)
 kind=asr/build_kind.blood
-trap 'sed -i "" "s/VNNI: bool = .*/VNNI: bool = true/" $kind; rm -rf "$work"' EXIT
-sed -i "" "s/VNNI: bool = .*/VNNI: bool = false/" $kind
+trap 'cp "$work/kind" $kind; rm -rf "$work"' EXIT
+cp $kind "$work/kind"
+# every Apple processor adds four products of bytes at once
+sed -i "" "s/VNNI: bool = .*/VNNI: bool = false/; s/ARM: bool = .*/ARM: bool = true/" $kind
 min="-mmacosx-version-min=13.0 -arch arm64"
 blood build app.main --target aarch64-apple-darwin --emit ir --release -o "$work/app"
 # The window needs the first thread, so Blood's main gets another name and a thread of its own.
