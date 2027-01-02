@@ -67,11 +67,11 @@ void asr_wake(void) { tell(WOKEN, 0, 0, 0, 0); }
 static void on_first(dispatch_block_t b) { dispatch_async(dispatch_get_main_queue(), b); }
 
 // Shows the app's picture, and tells what the mouse and the keys do.
-@interface Picture : NSView <NSDraggingDestination>
+@interface Canvas : NSView <NSDraggingDestination>
 @property uint32_t which;
 @end
 
-@implementation Picture
+@implementation Canvas
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
@@ -165,7 +165,7 @@ static void watch_keys(void) {
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a { tell(TRAY, 0, 0, 0, 3); return NSTerminateCancel; }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     for (uint32_t i = 0; i < WINDOWS; i++) {
-        Picture *p = [Picture new];
+        Canvas *p = [Canvas new];
         p.which = i;
         p.wantsLayer = YES;
         p.layerContentsRedrawPolicy = NSViewLayerContentsRedrawNever;
