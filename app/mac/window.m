@@ -1,6 +1,7 @@
 // The window, the pill, the sign in the menu bar and the keys. A Mac wants all of these on its first thread,
 // so the app itself runs on a second one. What happens is put in a queue for it.
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <mach/mach.h>
@@ -27,7 +28,7 @@ static uint32_t keys;
 static NSWindow *window[WINDOWS];
 static NSStatusItem *sign;
 // asked for by the app's own thread, so they are written down here
-static volatile int32_t wide[WINDOWS], high[WINDOWS];
+static volatile int32_t across[WINDOWS], tall[WINDOWS];
 static volatile float scale[WINDOWS] = {1, 1};
 static dispatch_semaphore_t ready;
 
@@ -81,10 +82,10 @@ static void on_first(dispatch_block_t b) { dispatch_async(dispatch_get_main_queu
 - (void)measure {
     float s = self.window.backingScaleFactor ?: 1;
     scale[self.which] = s;
-    wide[self.which] = (int32_t)lround(self.bounds.size.width * s);
-    high[self.which] = (int32_t)lround(self.bounds.size.height * s);
+    across[self.which] = (int32_t)lround(self.bounds.size.width * s);
+    tall[self.which] = (int32_t)lround(self.bounds.size.height * s);
     self.layer.contentsScale = s;
-    tell(SIZED, self.which, wide[self.which], high[self.which], 0);
+    tell(SIZED, self.which, across[self.which], tall[self.which], 0);
 }
 - (void)setFrameSize:(NSSize)n { [super setFrameSize:n]; [self measure]; }
 - (void)viewDidChangeBackingProperties { [super viewDidChangeBackingProperties]; [self measure]; }
@@ -274,7 +275,7 @@ void asr_command(uint32_t what) {
 }
 uint32_t asr_zoomed(void) { return 0; }
 
-void asr_size(uint32_t w, int32_t *width, int32_t *height, float *s) { *width = wide[w]; *height = high[w]; *s = scale[w]; }
+void asr_size(uint32_t w, int32_t *width, int32_t *height, float *s) { *width = across[w]; *height = tall[w]; *s = scale[w]; }
 
 void asr_present(uint32_t w, const uint32_t *pixels, size_t n, int32_t width, int32_t height) {
     if (width <= 0 || height <= 0 || (size_t)width * height > n) return;
