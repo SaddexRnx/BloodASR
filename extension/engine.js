@@ -47,7 +47,7 @@
       worker.postMessage({ begin: true, live: true, among: many ? here : [], tidy: tidy && m.go === "speak" ? 1 : 0 });
       if (m.source === "page") { page?.postMessage({ on: true }); return; }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: m.go === "captions" ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: m.stream } } : { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: false } });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: m.go === "captions" ? { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: m.stream } } : { channelCount: 1, noiseSuppression: false, autoGainControl: true, echoCancellation: false } });
       } catch {
         // the page part can still take the sound from the video itself
         if (m.go === "captions") page?.postMessage({ listen: true });

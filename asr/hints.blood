@@ -1,0 +1,164 @@
+namespace asr
+
+// Words that somebody told the program: names, places, words of their trade. While a text is searched, one that is
+// on its way to such a word is helped a little with every letter. If it turns out to be another word, the help is
+// taken back.
+
+/// The words as a tree of letters. Node 0 is where every word starts.
+pub struct Hints {
+    /// For each node, the tokens that go on from there.
+    ways: Vec<Vec<Way>>
+    /// Whether a word may end at a node.
+    ends: Vec<bool>
+    /// Whether a token starts a word.
+    starts: Vec<bool>
+    /// The words as they are to be written, and the same in small letters.
+    words: Vec<str>
+    small: Vec<str>
+}
+
+/// A token, the node it leads to, and the letters it brings.
+@derive(Copy)
+struct Way { id: u64, to: u64, letters: f32 }
+
+/// Where a text stands: a node, and the help it had since the word began.
+@derive(Copy)
+struct Hope { node: u64 = 0, help: f32 = 0.0 }
+
+/// Help for each letter, as ln.
+const HELP: f32 = 0.5
+/// A word of fewer letters would be heard everywhere.
+const SHORTEST: u64 = 3
+
+fn letters_in(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() { if s.byte(i) & 192 != 128 { n += 1 } }
+    n
+}
+
+pub fn Hints.none() -> Hints { Hints { ways: [], ends: [], starts: [], words: [], small: [] } }
+
+/// `pieces` are the tokens of a model, `words` what somebody told the program.
+pub fn Hints.new(pieces: [str], words: [str]) -> Hints {
+    let h = Hints.none()
+    for w in words {
+        let word = w.trim()
+        if letters_in(word) < SHORTEST || h.small.contains(word.lower()) { continue }
+        h.words.push(word.clone())
+        h.small.push(word.lower())
+    }
+    if h.words.len() == 0 { return h }
+    // the tree, letter by letter (byte by byte)
+    let next: Vec<Vec<(u8, u64)>> = [[]]
+    h.ends.push(false)
+    for w in h.small {
+        let (path, node) = ("▁${w.replace(" ", "▁")}", 0u64)
+        for i in 0..path.len() {
+            let to: u64 = 0
+            for (b, t) in next[node] { if b == path.byte(i) { to = t } }
+            if to == 0 {
+                to = next.len()
+                next.push([])
+                h.ends.push(false)
+                next[node].push((path.byte(i), to))
+            }
+            node = to
+        }
+        h.ends[node] = true
+    }
+    // the tokens by their first byte, so that few have to be looked at for each node
+    let small = [p.lower() for p in pieces]
+    let by: Vec<Vec<u64>> = []
+    for _ in 0..256 { by.push([]) }
+    for i in 0..small.len() {
+        h.starts.push(small[i].starts_with("▁"))
+        if small[i].len() > 0 && !small[i].starts_with("<") { by[small[i].byte(0).to_u64()].push(i) }
+    }
+    for n in 0..next.len() {
+        let ways: Vec<Way> = []
+        for (first, _) in next[n] {
+            for id in by[first.to_u64()] {
+                let (node, good) = (n, true)
+                for i in 0..small[id].len() {
+                    let to: u64 = 0
+                    for (b, t) in next[node] { if b == small[id].byte(i) { to = t } }
+                    if to == 0 { good = false; break }
+                    node = to
+                }
+                if good { ways.push(Way { id, to: node, letters: letters_in(small[id].replace("▁", "")).to_f32() }) }
+            }
+        }
+        h.ways.push(ways)
+    }
+    h
+}
+
+fn Hints.any(h: Hints) -> bool { h.words.len() > 0 }
+
+/// What the help of a text comes to when a token that does not go on with its word follows.
+fn Hints.after(h: Hints, at: Hope, id: u64) -> f32 { if at.node == 0 || (h.starts[id] && h.ends[at.node]) { 0.0 } else { -at.help } }
+
+/// Where a text stands after one more token, and the help it gets for it, or loses.
+fn Hints.step(h: Hints, at: Hope, id: u64) -> (Hope, f32) {
+    if at.node != 0 { for w in h.ways[at.node] { if w.id == id { return (Hope { node: w.to, help: at.help + w.letters * HELP }, w.letters * HELP) } } }
+    let back = h.after(at, id)
+    if h.starts[id] { for w in h.ways[0] { if w.id == id { return (Hope { node: w.to, help: w.letters * HELP }, back + w.letters * HELP) } } }
+    (Hope {}, back)
+}
+
+/// Adds the help to how likely each token is.
+fn Hints.lean(h: Hints, at: Hope, mut tokens: [f32]) {
+    if at.node != 0 && at.help > 0.0 {
+        let whole = h.ends[at.node]
+        for k in 1..tokens.len() { if !whole || !h.starts[k] { tokens[k] -= at.help } }
+        for w in h.ways[at.node] { tokens[w.id] += w.letters * HELP + (if whole && h.starts[w.id] { 0.0 } else { at.help }) }
+    }
+    for w in h.ways[0] {
+        // one that goes on with the word it is in has its help already
+        let inside = false
+        if at.node != 0 { for o in h.ways[at.node] { if o.id == w.id { inside = true } } }
+        if !inside { tokens[w.id] += w.letters * HELP }
+    }
+}
+
+/// Nothing follows any more: only whole words keep their help.
+fn Hints.close(h: Hints, at: Hope) -> f32 { if at.node == 0 || h.ends[at.node] { 0.0 } else { -at.help } }
+
+/// A heard word the way somebody wants it written: "wagfa." becomes "Wagfa.".
+pub fn Hints.spell(h: Hints, word: str) -> str {
+    if !h.any() { return word.clone() }
+    let low = word.lower()
+    for i in 0..h.small.len() {
+        let w = h.small[i]
+        if low.len() >= w.len() && low.starts_with(w) && low.len() == word.len() {
+            let rest = word[w.len()..word.len()]
+            let mark = true
+            for m in [".", ",", "?", "!", ":", ";", "…", "،", "؟", "؛", "'s", "’s"] { if rest == m { mark = true; break } else { mark = false } }
+            if rest.len() == 0 || mark { return "${h.words[i]}$rest" }
+        }
+    }
+    word.clone()
+}
+
+test "words that were told are found in tokens, and written as told" {
+    let pieces = ["<blank>", "▁", "▁W", "a", "g", "f", "▁wa", "gfa", "▁the", "s"]
+    let h = Hints.new(pieces, ["Wagfa", "it"])
+    assert h.words.len() == 1
+    let (a, first) = h.step(Hope {}, 6)
+    assert a.node != 0 && first == 2.0 * HELP
+    let (b, second) = h.step(a, 7)
+    assert h.ends[b.node] && second == 3.0 * HELP && h.close(b) == 0.0
+    // "wa" and then "the": the help is taken back
+    let (c, lost) = h.step(a, 8)
+    assert c.node == 0 && lost == -2.0 * HELP
+    // "wagfas" is another word
+    let (_, more) = h.step(b, 9)
+    assert more < -4.0 * HELP
+    // both ways of adding it up agree
+    for at in [Hope {}, a, b] {
+        let t = Vec.filled(pieces.len(), 0.0f32)
+        h.lean(at, mut t)
+        for id in 1..pieces.len() { let (_, x) = h.step(at, id); assert (x - t[id]).abs() < 0.001 }
+    }
+    assert h.spell("wagfa.") == "Wagfa." && h.spell("WAGFA") == "Wagfa" && h.spell("wagfas") == "wagfas"
+}

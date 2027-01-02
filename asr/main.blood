@@ -36,6 +36,7 @@ fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.s
     }
     if args.len() == 3 && args[0] == "list" { return write_list(args[1], args[2])? }
     if args.len() == 3 && args[0] == "live" { return write_live(args[1], args[2])? }
+    if args.len() == 3 && args[0] == "talk" { return talk_on(args[1], args[2])? }
     if args.len() == 4 && args[0] == "languages" { return tell_languages(args[1], args[2], args[3].split(","))? }
     if args.len() == 3 && args[0] == "fits" { return write_fits(args[1].split(","), args[2])? }
     let own = own_model()
@@ -96,6 +97,8 @@ fn write_wave(v: Voice, path: str) -> Vec<Word> needs { std.sys.Fs, std.tasks.Ta
 fn write_list(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {
     let t0 = std.perf.now_ns()
     let v = Voice.open(ready_place(Place.file(model)?)?)?
+    // for tests: words to look out for, one in each line of a file
+    if std.sys.Env.var("BLOODASR_WORDS") is .Some(file) { v.learn(std.sys.Fs.read_text(file)?.lines()) }
     let t1 = std.perf.now_ns()
     let (samples, busy) = (0u64, 0u64)
     for path in std.sys.Fs.read_text(list)?.lines() {
@@ -117,6 +120,35 @@ fn write_list(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.
     std.sys.Stdio.eprintln("open ${(t1 - t0) / 1000000} ms, ${samples / 16000} s of sound in ${busy / 1000000} ms: ${samples.to_f64() * 62500.0 / busy.to_f64()} times as fast as speech")
     0
 }
+
+/// For tests: hears recordings as fast as somebody talks, and tells when which words were shown.
+fn talk_on(model: str, list: str) -> u8 needs { std.sys.Env, Loader, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {
+    let v = Voice.open(ready_place(Place.file(model)?)?)?
+    let go = std.sync.Atomic.new(true)
+    for path in std.sys.Fs.read_text(list)?.lines() {
+        let sound = read_some(path, 0, READ)?
+        let take = v.new_live()?
+        let (sure, last, at, start) = ("", "", 0u64, std.perf.now_ns())
+        std.sys.Stdio.write_out("FILE $path\n")?
+        while true {
+            let to = std.num.min((std.perf.now_ns() - start) / 31250 / 2 * 2, sound.len())
+            take.add(sound[at..to])
+            at = to
+            let (more, open) = if at == sound.len() { (v.finish(mut take)?, "") } else { v.live(mut take, go)? }
+            if more.len() > 0 { sure = "$sure ${as_text(more)}" }
+            let text = "$sure $open"
+            if text != last { std.sys.Stdio.write_out("${(std.perf.now_ns() - start) / 1000000}\t$text\n")? }
+            last = text
+            for w in more { std.sys.Stdio.write_out("WORD ${(w.to * 1000.0).to_u32()}\t${w.text}\n")? }
+            if at == sound.len() { break }
+            let _ = try std.tasks.sleep(std.time.millis(POLL))
+        }
+    }
+    0
+}
+
+/// How often the apps ask for new words, in ms.
+pub const POLL: i64 = 50
 
 /// For tests: which of `among` is spoken in every file of a list (raw samples), one line each.
 fn tell_languages(finder: str, list: str, among: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { BadModel, std.sys.IoError, std.Malformed } {

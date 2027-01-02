@@ -163,7 +163,7 @@ async function speak() {
   forget_player();
   title = "";
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
   catch (e) { say(e.name === "NotFoundError" ? "No microphone was found." : "Allow the microphone for this page, then press Speak again."); return; }
   // the browser brings the sound to the rate that speech is heard at
   const sound = new AudioContext({ sampleRate: 16000 });

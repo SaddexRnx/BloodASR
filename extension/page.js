@@ -185,7 +185,7 @@
   async function listen() {
     let stream = null;
     try {
-      if (kind === "speak") stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: false } });
+      if (kind === "speak") stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: false, autoGainControl: true, echoCancellation: false } });
       else {
         const videos = [...document.querySelectorAll("video, audio")].filter(v => !v.paused && !v.ended), v = videos.sort((a, b) => b.clientWidth - a.clientWidth)[0] ?? document.querySelector("video, audio");
         if (!v) return fail("There is no video on this page.");
