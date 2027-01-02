@@ -37,8 +37,9 @@ fn draw_side(mut s: State, mut p: Page, high: f32) needs { System } {
     p.canvas.fill(SIDE - 1.0, 0.0, 1.0, high, 0.0, LINE)
     // a Mac has its three buttons there
     let left = if is_mac() { 66.0f32 } else { 0.0 }
-    p.mark(18.0 + left, 16.0, 15.0, RED, INK)
-    p.canvas.write(52.0 + left, 12.0, 160.0, "BloodASR", Ink { size: 15.0, bold: true })
+    let up = if is_mac() { 7.0f32 } else { 0.0 }
+    p.mark(18.0 + left, 16.0 - up, 15.0, RED, INK)
+    p.canvas.write(52.0 + left, 12.0 - up, 160.0, "BloodASR", Ink { size: 15.0, bold: true })
     if s.hearing == Hearing.NewNote { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Stop", .Red, .Stop) } else { p.button(12.0, 50.0, SIDE - 25.0, 42.0, "Speak", .Red, .Speak) }
     p.button(12.0, 100.0, SIDE - 25.0, 40.0, "Open a file", .Framed, .Open)
 

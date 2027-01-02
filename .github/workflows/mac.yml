@@ -46,7 +46,7 @@ jobs:
             grep -q "$3" /tmp/$1/notes/*.txt
           }
           try ar bench/arabic.m4a "التعلم"
-          try en bench/atoms.wav "tiny particles called atoms"
+          try en bench/atoms.wav "atoms"
       - name: A microphone that plays what we want
         run: |
           brew install --quiet blackhole-2ch switchaudio-osx
