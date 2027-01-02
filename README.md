@@ -23,7 +23,8 @@
 BloodASR writes down what you say, and what is said in your recordings and videos. It is free, there is no account,
 and your sound is sent nowhere.
 
-- **In any program.** On Windows, hold **Ctrl + Win** and speak. Let go, and the words are where your cursor is.
+- **In any program.** On Windows, hold **Ctrl + Win** and speak; on a Mac, hold **Control + Option**. Let go, and the words
+  are where your cursor is.
 - **On Android.** A keyboard that writes what you say, in any app, and an app for voice messages.
 - **In your browser.** An extension that types into any text box, and puts live captions on the videos you watch.
 - **Any recording.** Drop in a video or a sound file, then copy the text or save it as subtitles. Click a word to hear it.
@@ -34,7 +35,16 @@ and your sound is sent nowhere.
 It is written from the ground up in [Blood](https://github.com/anomalyco/blood) and runs the speech models that Telegram
 published as [TinyASR](https://github.com/dkaraush/tinyasr).
 
-## New in 0.5
+## New in 0.6
+
+- **A Mac app**, for Macs with an Apple processor. [Download and first start](#mac)
+- **Your words.** Write down names, places and words of your work, and they are heard better. With a list of 155 names from our
+  English recordings, 16 of them were missed instead of 30.
+- **"Friday, no wait, Thursday" becomes "Thursday".** When you take a word back, only the right one is written. In English,
+  Arabic and French.
+- **Faster.** The engine takes about 20 % less time, and words show up sooner while you speak.
+
+### Since 0.5
 
 - **52 more languages, 75 in all.** Korean, Japanese, Vietnamese, Serbian, Dutch, Greek, Hebrew, Thai and many more. Tamil,
   Kurdish (Sorani), Hebrew and Odia still get many words wrong, and seven languages are not tested.
@@ -108,6 +118,8 @@ shows how to turn on the keyboard. SHA-256 of version 0.5.0:
 - **Click a word to hear it.** Recordings and videos play from there, and the word being said turns red.
 - **Words lock in one by one.** They appear grey while they may still change, then turn solid.
 - **Written while you go on speaking.** After a short press of the keys, each sentence is typed as soon as you pause.
+- **Your words.** In the settings, write names and words of your work, one in each line, up to 500. They are written the way you
+  wrote them. Short, common words do not belong there: they would show up too often.
 - **No "um".** Sounds like "um" and small words said twice by mistake are left out in 12 languages. A switch in the settings
   turns this off.
 - **Made for slow computers.** The app uses about half the processor time while it listens, and the text is there sooner after
@@ -125,6 +137,18 @@ for browsers: it works on your device, and your sound is sent nowhere.
 - It needs about 10 MB of memory for the engine, besides what the browser takes. It is slower than the Windows app.
 
 ## Download
+
+### Mac
+
+**[Download BloodASR-mac.zip](https://bloodasr.sdxrnx.xyz/BloodASR-mac.zip)**, 2 MB, for Macs with an Apple processor (M1 and newer) and macOS 13 or newer.
+
+1. Open the file and move BloodASR to your Applications.
+2. Start it. The Mac stops it the first time, because it is not signed by Apple.
+3. Open **System Settings**, then **Privacy & Security**, and press **Open Anyway**.
+4. Say yes to the microphone, and to **Accessibility**: without that it cannot write into other programs.
+
+Then hold **Control + Option** and speak. It was tested on macOS 26, with recordings played into it. Older ones, and a real
+microphone, were not tested: [tell us](https://github.com/SaddexRnx/BloodASR/issues/new/choose) how it goes.
 
 ### Android
 
@@ -229,7 +253,7 @@ An earlier test on a smaller computer:
 | Memory, 5 min of English | 136 MB | 192 MB | **28 MB** |
 
 From start to text, all on the same computer with 2 cores and AVX-512 VNNI. Without AVX-512 VNNI, BloodASR takes about
-twice as long. blood-stt runs five kinds of models and knows more languages. The full results are in
+twice as long. All this was measured with versions before 0.6, which is faster. blood-stt runs five kinds of models and knows more languages. The full results are in
 [`bench/results`](bench/results), and [`bench/race.py`](bench/race.py) produced them.
 
 The number for the Windows app is what Task Manager showed while the app listened with its window minimized: four readings
@@ -343,9 +367,10 @@ Bashkir 6.3, Kurmanji 11.5, Nynorsk 27.2, Tatar 6.5 and Turkmen 14.9. It has no 
 | **The model stays on the disk** | Each step reads the weights it needs, 1 MB at most, uses them and lets them go. This costs about 3 % of the time. |
 | **Attention stays near** | Each moment of the sound is compared with what is near it, and shares close to zero are not kept. |
 | **No sentence goes missing** | Where somebody speaks and no word comes out, that stretch is heard a second time. |
+| **Your words help the search** | While the engine looks for the best sentence, one that goes along with a word of yours gets a little help, letter by letter. If the word is not finished, the help is taken back. |
 | **Everything in one file** | An entropy coder made for 4-bit weights packs the model. The first start unpacks it once, in about half a second, into `~/.cache/bloodasr` (37 MB). |
 | **Two builds inside** | The program starts the faster one by itself where the processor allows it. |
-| **The app draws itself** | No browser and no graphics card: Blood draws the window, and Windows only the letters, in every script. |
+| **The app draws itself** | No browser and no graphics card: Blood draws the window, and Windows or macOS only the letters, in every script. |
 
 ## Limits
 
@@ -371,6 +396,8 @@ The Windows app is built on Linux too, with clang 18, lld 18, MinGW-w64 and Pyth
 tools/build-windows.sh out
 ```
 
+The Mac app is built on a Mac, with `tools/build-mac.sh out`.
+
 The engine for browsers is made with `tools/build-web.sh docs/app`; Blood only needs `wasm-ld` for it.
 
 The browser extension is made with `tools/build-extension.sh docs`, from [`extension`](extension) and that engine.
@@ -378,7 +405,7 @@ The browser extension is made with `tools/build-extension.sh docs`, from [`exten
 The Android app needs Java and Google's Android SDK and NDK; `tools/build-android.sh` says which parts.
 
 The engine is in [`asr`](asr), the app in [`app`](app), the web app in [`web`](web) and [`docs/app`](docs/app), the Android app in [`android`](android), and the little that has to talk to Windows itself, in C, in
-[`app/windows`](app/windows).
+[`app/windows`](app/windows), and to macOS in [`app/mac`](app/mac).
 
 Found a mistake, or want to help? [CONTRIBUTING.md](CONTRIBUTING.md) says how. Testing your own language helps most.
 
@@ -388,6 +415,7 @@ Found a mistake, or want to help? [CONTRIBUTING.md](CONTRIBUTING.md) says how. T
   [TinyASR](https://github.com/dkaraush/tinyasr), which this engine follows.
 - [tinylid](https://github.com/dkaraush/tinyasr), from the same project, tells the languages apart.
 - [Silero VAD](https://github.com/snakers4/silero-vad) finds where somebody speaks.
+- [MIC](https://github.com/anartz/mic) by anartz showed the way on the Mac.
 - [Blood](https://github.com/anomalyco/blood) is made by [Anomaly](https://github.com/anomalyco).
 
 None of them made or endorsed BloodASR. It is under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE) for the details.

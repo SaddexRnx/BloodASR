@@ -1,7 +1,7 @@
 namespace asr
 
 const USAGE: str = """
-BloodASR 0.5.0: speech to text on this computer.
+BloodASR 0.6.0: speech to text on this computer.
 
   bloodasr                  opens a page: speak, or drop a recording or a video on it
   bloodasr sound.wav        prints what is said (16 kHz, one channel, 16 bits)
@@ -23,7 +23,7 @@ pub fn main() -> u8 {
 
 fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.tasks.Tasks } fails { BadModel, WrongSound, std.sys.IoError, std.Malformed } {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "--version") {
-        std.sys.Stdio.write_out(if args[0] == "--version" { "0.5.0\n" } else { USAGE })?
+        std.sys.Stdio.write_out(if args[0] == "--version" { "0.6.0\n" } else { USAGE })?
         return 0
     }
     if args.len() == 3 && args[0] == "squeeze" {

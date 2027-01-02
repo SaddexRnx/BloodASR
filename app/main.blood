@@ -5,7 +5,7 @@ namespace app
 
 @derive(Copy, Eq) enum Shown { Notes, Settings }
 
-const VERSION: str = "0.5.0"
+const VERSION: str = "0.6.0"
 const KEY_NAMES: [str; 3] = ["Ctrl + Win", "Right Ctrl", "F8"]
 const MAC_KEY_NAMES: [str; 3] = ["Control + Option", "Right Command", "F8"]
 

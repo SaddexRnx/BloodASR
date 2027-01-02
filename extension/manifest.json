@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BloodASR: speech to text and captions",
   "short_name": "BloodASR",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Speak into any website, and get live captions for what a tab plays. 75 languages, on your own computer.",
   "homepage_url": "https://bloodasr.sdxrnx.xyz",
   "minimum_chrome_version": "116",
