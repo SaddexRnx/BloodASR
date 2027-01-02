@@ -98,8 +98,8 @@ Google Docs, draw their text themselves and may not take the words. In Firefox s
   four times faster than without. On older phones the words may come late.
 
 Open the file and allow the installation: Android warns about it, because it does not come from the Play Store. Then the app
-shows how to turn on the keyboard. SHA-256 of version 0.5.0:
-`a8e06064aecf0a5d7eacb86377ea9fdccd38f01f4c666367398f4d60035069a7`
+shows how to turn on the keyboard. SHA-256 of version 0.6.0:
+`745196596159264396e2b810ffb8dac397f78ca700550095c28cec8bbe7878c7`
 
 ### How to use the keyboard
 
