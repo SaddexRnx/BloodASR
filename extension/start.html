@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BloodASR: your languages</title>
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="look.css">
+<body>
+<div class="start">
+<aside><h1>Your browser can listen now</h1>
+<div><div class="keys" id="key-speak"><span>Speak into any text box</span></div><div class="keys" id="key-captions"><span>Captions for what the tab plays</span></div></div></aside>
+<main>
+<section><h2>Your languages</h2><p>About 30 MB each, fetched once. They stay on this computer.</p>
+<input id="seek" type="search" placeholder="Find a language" aria-label="Find a language" autocomplete="off">
+<div id="languages"></div><p id="say" role="status"></p>
+<div class="choice" id="which" hidden><label for="language">Written in</label><select id="language"></select></div>
+<label class="choice"><input type="checkbox" id="tidy" checked> Leave out “um”, and words said twice by mistake</label></section>
+<section id="microphone"><h2>The microphone</h2><p id="about">It is only open while you speak. Captions work without it.</p><button class="soft red" id="allow">Allow the microphone</button></section>
+<section><h2>What it can see</h2><p>Nothing, until you press the keys or its button. Then it works in that tab, and only there. What you say and what you watch is written down by the engine inside this extension, and sent nowhere.</p></section>
+</main>
+</div>
+<script src="languages.js"></script>
+<script src="start.js"></script>
+</body>
+</html>

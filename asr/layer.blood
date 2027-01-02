@@ -71,14 +71,14 @@ fn Conv.open(m: ModelFile, name: str, dim: u64, taps: u64) -> Conv needs { std.s
 }
 
 /// x += what a small network makes of each row.
-fn feed(m: ModelFile, name: str, mut x: [f32], dim: u64) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
+fn feed(m: ModelFile, name: str, mut x: [f32], dim: u64, newer: bool = false) needs { std.sys.Fs, std.tasks.Tasks } fails { BadModel, std.sys.IoError } {
     let p = Pair.open(m, name, dim)?
     if p.out.outs != dim { fail BadModel { why: "$name has the wrong shape" } }
     std.tasks.par_for_chunks_mut(mut x, SHARE * dim) { _, mut part =>
         let rows = part.len() / dim
         let hidden = Vec.filled(rows * p.inp.outs, 0.0f32)
         p.inp.apply(part, mut hidden)
-        swoosh_left(mut hidden)
+        if newer { silu(mut hidden) } else { swoosh_left(mut hidden) }
         let y = Vec.filled(part.len(), 0.0f32)
         p.out.apply(hidden, mut y)
         add(mut part, y)
@@ -94,34 +94,43 @@ fn Layer.listen(l: Layer, m: ModelFile, x: [f32], places: [f32]) -> Vec<Shares> 
     let across = l.heads * (2 * ASK + PLACE)
     if ask.outs != across || place.outs != l.heads * PLACE { fail BadModel { why: "${l.name} has the wrong shape" } }
     let t = x.len() / l.dim
-    let wide_t = padded(t)
     let y = Vec.filled(t * across, 0.0f32)
     ask.apply_all(x, mut y)
     let spots = 2 * t - 1
     let p = Vec.filled(spots * place.outs, 0.0f32)
     place.apply(places, mut p)
+    who_hears_whom(y, p, l.heads, ASK, FAR)
+}
+
+/// The shares out of what each frame asks, offers and says about places (`y`: `size` numbers of each for every
+/// head, then PLACE), and how much each head minds every distance (`p`). `far`: panels heard on each side.
+fn who_hears_whom(y: Vec<f32>, p: [f32], heads: u64, size: u64, far: u64) -> Vec<Shares> needs { std.tasks.Tasks } {
+    let across = heads * (2 * size + PLACE)
+    let t = y.len() / across
+    let spots = 2 * t - 1
+    let wide_t = padded(t)
     // Keys in panels of 64 frames, number by number, and the places the same way, for each head.
-    let keys = Vec.filled(l.heads * ASK * wide_t, 0.0f32)
+    let keys = Vec.filled(heads * size * wide_t, 0.0f32)
     let gap = spots + KEYS
-    let turned_places = Vec.filled(l.heads * PLACE * gap, 0.0f32)
-    for h in 0..l.heads {
-        for j in 0..t { for c in 0..ASK { keys[(h * wide_t / KEYS + j / KEYS) * ASK * KEYS + c * KEYS + j % KEYS] = y[j * across + (l.heads + h) * ASK + c] } }
-        for n in 0..spots { for c in 0..PLACE { turned_places[(h * PLACE + c) * gap + n] = p[(n * l.heads + h) * PLACE + c] } }
+    let turned_places = Vec.filled(heads * PLACE * gap, 0.0f32)
+    for h in 0..heads {
+        for j in 0..t { for c in 0..size { keys[(h * wide_t / KEYS + j / KEYS) * size * KEYS + c * KEYS + j % KEYS] = y[j * across + (heads + h) * size + c] } }
+        for n in 0..spots { for c in 0..PLACE { turned_places[(h * PLACE + c) * gap + n] = p[(n * heads + h) * PLACE + c] } }
     }
-    let (heads, asked) = (l.heads, y.view_of())
+    let asked = y.view_of()
     std.tasks.par_map_dynamic<u64, Shares>([i for i in 0..(t + PORTION - 1) / PORTION], 1) { i =>
         let (from, to) = (i * PORTION, std.num.min((i + 1) * PORTION, t))
         let out = Shares { first: [0], block: [], share: [] }
         let row = Vec.filled(SIX * wide_t, 0.0f32)
         for h in 0..heads {
-            let own_keys = keys[h * ASK * wide_t..(h + 1) * ASK * wide_t]
+            let own_keys = keys[h * size * wide_t..(h + 1) * size * wide_t]
             let own_places = turned_places[h * PLACE * gap..(h + 1) * PLACE * gap]
             let f = from
             while f < to {
                 let n = std.num.min(SIX, to - f)
                 for r in 0..n {
                     let at = (f + r) * across
-                    hear_all(asked[at + h * ASK..at + (h + 1) * ASK], own_keys, asked[at + 2 * heads * ASK + h * PLACE..at + 2 * heads * ASK + (h + 1) * PLACE], own_places, gap, t, t - 1 - f - r, mut row[r * wide_t..(r + 1) * wide_t])
+                    hear_all(asked[at + h * size..at + (h + 1) * size], own_keys, asked[at + 2 * heads * size + h * PLACE..at + 2 * heads * size + (h + 1) * PLACE], own_places, gap, t, t - 1 - f - r, far, mut row[r * wide_t..(r + 1) * wide_t])
                 }
                 out.keep(row, wide_t, n)
                 f += SIX
@@ -132,11 +141,11 @@ fn Layer.listen(l: Layer, m: ModelFile, x: [f32], places: [f32]) -> Vec<Shares> 
 }
 
 /// The shares one frame gives to all frames.
-fn hear_all(q: [f32], keys: [f32], s: [f32], places: [f32], gap: u64, t: u64, from: u64, mut row: [f32]) {
-    // Only panels near the frame itself: what is further away than FAR of them hardly counts.
+fn hear_all(q: [f32], keys: [f32], s: [f32], places: [f32], gap: u64, t: u64, from: u64, far: u64, mut row: [f32]) {
+    // Only panels near the frame itself: what is further away than `far` of them hardly counts.
     let own = (t - 1 - from) / KEYS
-    let (first, end) = (own.saturating_sub(FAR) * KEYS, std.num.min((own + FAR + 1) * KEYS, row.len()))
-    for b in first / KEYS..end / KEYS { score(q, keys[b * ASK * KEYS..(b + 1) * ASK * KEYS], s, places, gap, from + b * KEYS, mut row[b * KEYS..(b + 1) * KEYS]) }
+    let (first, end) = (own.saturating_sub(far) * KEYS, std.num.min((own + far + 1) * KEYS, row.len()))
+    for b in first / KEYS..end / KEYS { score(q, keys[b * q.len() * KEYS..(b + 1) * q.len() * KEYS], s, places, gap, from + b * KEYS, mut row[b * KEYS..(b + 1) * KEYS]) }
     for j in t..row.len() { row[j] = -1.0e9 }
     softmax(mut row[first..end])
     for j in 0..first { row[j] = 0.0 }
@@ -165,7 +174,7 @@ fn Shares.keep(mut s: Shares, rows: [f32], wide_t: u64, n: u64) {
 /// One question against 64 keys, plus the scores of their places.
 fn score(q: [f32], keys: [f32], s: [f32], places: [f32], gap: u64, from: u64, mut out: [f32]) {
     let sum = [wide(0.0); 8]
-    for c in 0..ASK {
+    for c in 0..q.len() {
         let v = wide(q[c])
         for k in 0..8 { sum[k] = fma8(v, at8(keys, c * KEYS + 8 * k), sum[k]) }
     }

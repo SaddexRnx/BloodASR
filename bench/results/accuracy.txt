@@ -30,3 +30,56 @@ Uzbek        70 (sample)            -       9.36
 
 Uzbek is written here in the new Latin alphabet (ş, ç) and in FLEURS in the old one (sh, ch). The number is
 for the same alphabet. Counted as they stand, both programs get 38 to 39 in 100 wrong.
+
+The languages of version 0.5, the first 70 test recordings of each (46 for Icelandic). Measured on 31 December 2026 and
+2 January 2027 with TinyASR at c2e03f2. Cantonese, Japanese, Korean, Thai, Lao and Burmese are counted in letters.
+
+language             recordings   TinyASR    BloodASR
+Afrikaans            70 (sample)    19.19      17.68
+Amharic              70 (sample)    17.88      17.88
+Armenian             70 (sample)     7.78       7.41
+Assamese             70 (sample)    20.59      20.35
+Belarusian           70 (sample)    12.88      10.51
+Bengali              70 (sample)    13.21      13.44
+Bosnian              70 (sample)     7.57       7.08
+Bulgarian            70 (sample)     8.12       8.18
+Burmese              70 (sample)     6.08       6.20
+Cantonese            70 (sample)    11.86      10.84
+Croatian             70 (sample)     8.27       8.13
+Danish               70 (sample)    16.84      14.97
+Dutch                70 (sample)    12.61      12.36
+Estonian             70 (sample)    11.26      11.26
+Finnish              70 (sample)     8.55       8.29
+Georgian             70 (sample)    13.87      13.54
+Greek                70 (sample)    10.74      10.74
+Gujarati             70 (sample)    18.77      18.77
+Hebrew               70 (sample)    21.86      22.10
+Hungarian            70 (sample)    13.16      13.30
+Icelandic            46 (sample)    10.65      10.16
+Japanese             70 (sample)     7.27       7.33
+Kannada              70 (sample)    16.57      16.05
+Kazakh               70 (sample)     9.81       8.57
+Korean               70 (sample)     4.77       4.77
+Kurdish (Sorani)     70 (sample)    30.70      30.70
+Kyrgyz               70 (sample)    11.02      10.77
+Lao                  70 (sample)    13.01      11.29
+Latvian              70 (sample)     5.98       6.14
+Lithuanian           70 (sample)    10.24      10.40
+Macedonian           70 (sample)     6.74       6.74
+Malayalam            70 (sample)    16.94      17.03
+Mongolian            70 (sample)    13.49      12.43
+Norwegian (Bokmål)   70 (sample)    12.64      10.14
+Odia                 70 (sample)    22.02      21.79
+Punjabi              70 (sample)    17.05      17.80
+Romanian             70 (sample)    11.44      11.50
+Serbian              70 (sample)     5.71       5.71
+Slovenian            70 (sample)    12.89      13.19
+Swedish              70 (sample)    14.86      14.72
+Tajik                70 (sample)    11.11      11.11
+Tamil                70 (sample)    28.55      30.35
+Telugu               70 (sample)    19.30      19.21
+Thai                 70 (sample)    11.57       8.48
+Vietnamese           70 (sample)     6.18       6.13
+
+Not tested: Albanian, Bashkir, Kurdish (Kurmanji), Norwegian (Nynorsk), Sinhala, Tatar and Turkmen. We had no test recordings
+of them. BloodASR and TinyASR only wrote 12 recordings in other languages with each, to see that both do about the same.

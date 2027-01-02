@@ -76,6 +76,14 @@ pub fn Plain.apply(p: Plain, x: [f32], mut out: [f32]) {
     }
 }
 
+/// `apply` on all cores, a stretch of rows each.
+pub fn Plain.apply_all(p: Plain, x: [f32], mut out: [f32]) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut out, SHARE * p.outs) { i, mut part =>
+        let from = i * SHARE * p.cols
+        p.apply(x[from..from + part.len() / p.outs * p.cols], mut part)
+    }
+}
+
 test "a plain matrix gives the plain sums" {
     let (outs, cols, rows) = (20u64, 9u64, 8u64)
     let w = noise(outs * cols, 5)

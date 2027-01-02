@@ -6,7 +6,7 @@ const SECONDS: f32 = 5.0
 const PAUSE: f32 = 0.6
 
 fn ends_sentence(w: str) -> bool {
-    for mark in [".", "?", "!", "…", "؟", "۔", "।", "。", "？", "！"] { if w.ends_with(mark) { return true } }
+    for mark in [".", "?", "!", "…", "؟", "۔", "।", "։", "။", "።", "。", "？", "！"] { if w.ends_with(mark) { return true } }
     false
 }
 

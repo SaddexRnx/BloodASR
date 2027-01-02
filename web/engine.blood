@@ -1,0 +1,134 @@
+namespace web
+
+// The engine inside another program: a web page (docs/app/worker.js) or the Android app (android/). They hand
+// in sound and get words back, and everything runs on the device itself. The files are in the folder they
+// name, which is "" for the page: "small" as it was fetched, "ready1", "ready2" and so on laid out for use,
+// and "finder".
+
+/// Bytes of the file that tells languages apart.
+const FINDER: u64 = 4443098
+
+/// `tidy` leaves out "um" and words said twice by mistake.
+struct Desk { voice: asr.Voice, take: asr.Take, tidy: bool, all: Vec<asr.Word> }
+
+/// Lays the fetched language of `size` bytes out for use in file `n`. Returns its size there, 0 if it is damaged.
+@export("asr_prepare") pub fn prepare(folder: [u8], size: u32, n: u32) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        lay_out(name(folder), size.to_u64(), n) catch { _ => 0u32 }
+    }
+}
+
+fn name(folder: [u8]) -> str { std.text.from_utf8_slice(folder) ?? "" }
+
+fn lay_out(folder: str, size: u64, n: u32) -> u32 needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let m = asr.ModelFile.open(asr.Place { path: "$folder/small", at: 0, size })?
+    defer m.close()
+    asr.make_ready(m, "$folder/ready$n")?.to_u32()
+}
+
+/// Opens the language in file `n`. Returns a number to name it by, 0 if that fails.
+@export("asr_open") pub fn open(folder: [u8], size: u32, n: u32) -> u64 {
+    let at = name(folder)
+    provide { std.sys.Host } {
+        let made: Option<asr.Voice> = try asr.Voice.open(asr.Place { path: "$at/ready$n", at: 0, size: size.to_u64() })
+        if move made is .Some(voice) { match move std.hot.try_box_new(Desk { voice, take: asr.Take.new(), tidy: false, all: [] }) { .Ok(desk) => desk, .Err(_) => 0u64 } } else { 0u64 }
+    }
+}
+
+/// Starts anew: `live` for the microphone, otherwise for a recording.
+@export("asr_begin") pub fn begin(desk: u64, live: u32, tidy: u32) {
+    provide { std.sys.Host } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return }
+        d.take = if live == 1 { d.voice.new_live() catch { _ => asr.Take.new() } } else { asr.Take.new() }
+        d.tidy = tidy == 1
+        d.all = []
+        let _ = std.hot.try_box_put(desk, move d)
+    }
+}
+
+/// Takes in sound, 16,000 samples a second, and writes the answer into `out` as JSON:
+/// {"open": the words that may still change, "from": where the words belong, "words": [[word, from, to], ...]}.
+/// The words take the place of those from number "from" on.
+/// `what`: 0 more will come, 1 the same from a microphone, 2 that was all. Returns the bytes written, 0 if something went wrong.
+@export("asr_hear") pub fn hear(desk: u64, sound: [i16], what: u32, mut out: [u8]) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return 0 }
+        d.take.add_samples(sound)
+        let from = d.all.len()
+        let made: Option<(Vec<asr.Word>, str)> = try answer(d.voice, mut d.take, what)
+        if made is .Some((words, _)) {
+            // tidying may change the word before
+            if d.tidy && words.len() > 0 { from = from.saturating_sub(1) }
+            if d.tidy { app.add_tidy(mut d.all, words, d.voice.language) } else { for w in words { d.all.push(asr.Word { text: w.text.clone(), from: w.from, to: w.to }) } }
+        }
+        let text = if made is .Some((_, open)) { as_json(d.all[std.num.min(from, d.all.len())..d.all.len()], from, open) } else { "" }
+        let _ = std.hot.try_box_put(desk, move d)
+        write(text, mut out)
+    }
+}
+
+/// Which language is spoken: one of `among`, such as "ar,en". Writes "seconds of speech, share, language" into `out`,
+/// and after that the share and name of every other one.
+/// Nothing is asked of the finder before there is `least` seconds of speech.
+@export("asr_which") pub fn which(desk: u64, folder: [u8], sound: [i16], among: [u8], least: f32, mut out: [u8]) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return 0 }
+        let text = guess(d.voice, name(folder), sound, std.text.from_utf8_slice(among) ?? "", least) catch { _ => "" }
+        let _ = std.hot.try_box_put(desk, move d)
+        write(text, mut out)
+    }
+}
+
+/// How well the language of this desk fits the speech in some sound. Writes "tokens, ln of how likely they are" into `out`.
+@export("asr_fit") pub fn fit(desk: u64, sound: [i16], mut out: [u8]) -> u32 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let .Some(d) = std.hot.try_box_take<Desk>(desk) else { return 0 }
+        let text = fitting(d.voice, sound) catch { _ => "" }
+        let _ = std.hot.try_box_put(desk, move d)
+        write(text, mut out)
+    }
+}
+
+fn fitting(v: asr.Voice, sound: [i16]) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let take = asr.Take.new()
+    take.add_samples(sound)
+    let (tokens, score) = v.fit(v.only_speech(mut take)?)?
+    "$tokens $score"
+}
+
+fn guess(v: asr.Voice, folder: str, sound: [i16], among: str, least: f32) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    let take = asr.Take.new()
+    take.add_samples(sound)
+    let speech = v.only_speech(mut take)?
+    let seconds = speech.len().to_f32() / 16000.0
+    if speech.len() == 0 || seconds < least { return "$seconds 0 " }
+    let all = asr.which_language("$folder/finder", speech[0..std.num.min(speech.len(), 160000)], among.split(","), FINDER)?
+    if all.len() == 0 { return "$seconds 0 " }
+    let out = "$seconds"
+    for g in all { out.push(" ${g.share} ${g.language}") }
+    out
+}
+
+fn write(text: str, mut out: [u8]) -> u32 {
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() { out[i] = text.byte(i) }
+    text.len().to_u32()
+}
+
+fn answer(v: asr.Voice, mut take: asr.Take, what: u32) -> (Vec<asr.Word>, str) needs { std.sys.Fs, std.tasks.Tasks } fails { asr.BadModel, std.sys.IoError } {
+    match what {
+        0 => (v.write_down(mut take, false)?, "")
+        1 => v.live(mut take, std.sync.Atomic.new(true))?
+        _ => (v.finish(mut take)?, "")
+    }
+}
+
+fn as_json(words: [asr.Word], from: u64, open: str) -> str {
+    let out = "{\"open\":${std.json.encode(open)},\"from\":$from,\"words\":["
+    for i in 0..words.len() {
+        if i > 0 { out.push(",") }
+        out.push("[${std.json.encode(words[i].text)},${words[i].from},${words[i].to}]")
+    }
+    out.push("]}")
+    out
+}

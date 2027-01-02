@@ -1,0 +1,25 @@
+name: How my language does
+description: You tried BloodASR in your language
+title: "Language: "
+body:
+  - type: input
+    id: language
+    attributes: { label: Language, placeholder: "Korean" }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you use it?
+      options: [Windows, Android, Browser extension, Web app, Linux]
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: How well did it write?
+      options: [Nearly every word right, Some words wrong, Many words wrong, Nothing useful]
+    validations: { required: true }
+  - type: textarea
+    id: example
+    attributes:
+      label: What did you say, and what did it write?
+      description: Two or three sentences are enough. This page is public, so nothing private please.

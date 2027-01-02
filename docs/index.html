@@ -4,23 +4,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
 <title>BloodASR: speech to text on your own computer</title>
-<meta name="description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages, with 11 MB of memory.">
+<meta name="description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 75 languages, with 11 MB of memory.">
 <meta property="og:title" content="BloodASR: speech to text in 11 MB of memory">
-<meta property="og:description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages.">
-<meta property="og:image" content="https://bloodasr.sdxrnx.xyz/social.png">
+<meta property="og:description" content="Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 75 languages.">
+<meta property="og:image" content="https://bloodasr.sdxrnx.xyz/social-75.jpg">
+<meta property="og:image:alt" content="BloodASR: more languages, 75 in all">
 <meta property="og:url" content="https://bloodasr.sdxrnx.xyz/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://bloodasr.sdxrnx.xyz/">
 <link rel="icon" href="logo/mark.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<header class="wide top"><a href="/"><img src="logo/logo.svg" alt="BloodASR" height="32"></a><nav><a class="roomy" href="#memory">Memory</a><a class="roomy" href="#languages">Languages</a><a href="https://github.com/SaddexRnx/BloodASR">GitHub</a><a class="dark" href="#get">Download</a></nav></header>
+<header class="wide top"><a href="/"><img src="logo/logo.svg" alt="BloodASR" height="32"></a><nav><a class="roomy" href="#extension">Extension</a><a class="roomy" href="/app/">Web app</a><a class="roomy" href="#memory">Memory</a><a class="roomy" href="#languages">Languages</a><a href="https://github.com/SaddexRnx/BloodASR">GitHub</a><a class="dark" href="#get">Download</a></nav></header>
 <main>
 <section class="hero">
 <h1>Turn every word you say into text</h1>
-<p>Speak, or drop in a recording or a video. BloodASR writes it down on your own computer, in 23 languages.</p>
-<div class="actions"><a class="button red" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a><a class="button line" href="#linux">Linux</a></div>
-<p class="soon">Free, 3 MB, for Windows 10 and 11. Mac is next.</p>
+<p>Speak, or drop in a recording or a video. BloodASR writes it down on your own device, in 75 languages.</p>
+<div class="actions"><a class="button red" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a><a class="button line" id="for-android" href="/BloodASR.apk" download>Download for Android</a></div>
+<p class="soon">Free. 4 MB for Windows, 2 MB for Android. Also as an <a href="#extension">extension for Chrome, Edge, Brave and Firefox</a>, and <a href="/app/">without installing</a>. Also for <a href="#linux">Linux</a>.</p>
 </section>
 
 <section class="wide stage">
@@ -57,8 +58,14 @@
 </section>
 
 <section class="middle" id="new">
-<h2>New in version 0.3</h2>
-<p>It also types each sentence while you go on speaking, leaves out “um”, and needs about half the processor time while it listens.</p>
+<h2>New in version 0.5: 52 more languages</h2>
+<p>Korean, Japanese, Vietnamese, Serbian, Dutch, Greek and many more. With the 23 from before, that makes 75.</p>
+</section>
+<div class="wide"><picture><source media="(max-width: 700px)" srcset="languages-tall.webp" width="1400" height="1750"><img class="card" src="languages.webp" width="2400" height="1350" loading="lazy" alt="More languages, 75 in all: Korean, Serbian, Vietnamese, Japanese and 48 more are new. Drawings of BloodASR on Windows, in the browser, on Android, on Linux and as a web app"></picture></div>
+
+<section class="middle">
+<h2>It keeps up with you</h2>
+<p>It types each sentence while you go on speaking, and leaves out “um”.</p>
 </section>
 <section class="wide two after-title">
 <div class="panel"><h3>It knows which language you speak</h3><p>Choose your languages once. Pause for a moment, go on in another one, and it follows.</p>
@@ -66,6 +73,49 @@
 <div class="panel"><h3>Click a word to hear it</h3><p>Your recording or video plays from there, and the text follows along.</p>
 <div class="live heard" id="heard">Some atoms have unstable nuclei, which means that they tend to break apart.</div></div>
 </section>
+
+<section class="middle" id="extension">
+<h2>Inside your browser</h2>
+<p>An extension that types what you say into any text box, and puts live captions on the videos you watch. No account, and nothing leaves your computer.</p>
+<div class="actions"><a class="button red" href="/bloodasr-chrome.zip" download>For Chrome, Edge and Brave</a><a class="button line" href="/bloodasr-firefox.zip" download>For Firefox</a></div>
+<p class="soon">Under 1 MB, and about 30 MB for each language.</p>
+</section>
+<div class="wide two shots">
+<figure><img src="extension-speak.webp" width="1600" height="900" loading="lazy" alt="A message on a web page. A sentence that was spoken is in it, and the next one appears in the bar below"><figcaption><h3>Alt + S: speak</h3><p>Click into a text box, press the keys and talk. Press them again to stop.</p></figcaption></figure>
+<figure><img src="extension-captions.webp" width="1600" height="900" loading="lazy" alt="A video about atoms with live captions over it"><figcaption><h3>Alt + C: captions</h3><p>For the video in this tab. Afterwards you have the whole text, and can save it as subtitles.</p></figcaption></figure>
+</div>
+<div class="wide install">
+<h3>How to install it</h3>
+<div><h4>Chrome, Edge, Brave, Opera</h4><ol><li>Download the file and extract it. Keep the folder.</li><li>Type <b>chrome://extensions</b> into the address bar and turn on <b>Developer mode</b>.</li><li>Press <b>Load unpacked</b> and choose the folder.</li></ol></div>
+<div><h4>Firefox</h4><ol><li>Download the file.</li><li>Type <b>about:debugging</b> into the address bar and choose <b>This Firefox</b>.</li><li>Press <b>Load Temporary Add-on</b> and choose the file.</li></ol><p>Firefox removes it when you close it, until Mozilla has signed it.</p></div>
+<div><h4>On a phone</h4><p>Chrome for Android takes no extensions. The <a href="#android">BloodASR keyboard</a> types in every app instead, browsers too.</p><p>Kiwi Browser can load the Chrome file from its extensions page. We have not tested it there.</p></div>
+</div>
+
+<section class="middle" id="android">
+<h2>Also on Android</h2>
+<p>A keyboard that writes what you say, in any app. Change from Arabic to English to French, and it follows. Share a voice message to it and read it instead. It all runs on your phone, without internet.</p>
+<div class="actions"><a class="button red" href="/BloodASR.apk" download>Download for Android</a></div>
+<p class="soon">2 MB, for Android 9 and newer. Open the file and allow the installation.</p>
+</section>
+<div class="wide phones"><img src="android/three.webp" width="600" height="1333" loading="lazy" alt="Arabic, English and French spoken one after the other, each written in its own language"><img src="android/text.webp" width="600" height="1333" loading="lazy" alt="A recording written down. The word that is playing is marked in red"><img src="android/languages.webp" width="600" height="1333" loading="lazy" alt="The languages, with Automatic switched on"></div>
+
+<section class="middle" id="keyboard">
+<h2>Speak in any app, then go back to your keyboard</h2>
+<p>The first time, open BloodASR, get your language, allow the microphone and turn on the keyboard. After that:</p>
+</section>
+<ol class="wide steps">
+<li><img src="android/step-1.webp" width="700" height="558" loading="lazy" alt="A keyboard with the small keyboard icon below it marked"><h3>Tap the keyboard icon</h3><p>It shows at the bottom when you type in any app.</p></li>
+<li><img src="android/step-2.webp" width="700" height="558" loading="lazy" alt="The list of keyboards with BloodASR marked"><h3>Choose BloodASR</h3><p>Your other keyboards stay where they are.</p></li>
+<li><img src="android/step-3.webp" width="700" height="558" loading="lazy" alt="The BloodASR keyboard with its Speak button marked"><h3>Press Speak and talk</h3><p>Press Done when you finish.</p></li>
+<li><img src="android/step-4.webp" width="700" height="558" loading="lazy" alt="The BloodASR keyboard with the key on its left marked"><h3>Go back with one tap</h3><p>This key brings your own keyboard back.</p></li>
+</ol>
+
+<section class="middle">
+<h2>Or on a web page</h2>
+<p>Nothing to install. Open the page, choose your language and speak. The engine runs on your device, so your sound stays there.</p>
+<div class="actions"><a class="button line" href="/app/">Open BloodASR</a></div>
+</section>
+<div class="wide"><img class="web" src="web.webp" width="1700" height="1000" loading="lazy" alt="BloodASR in a browser: a recording written down, with the word that is playing in red"></div>
 
 <section id="memory"><div class="wide">
 <h2>So light you forget it is running</h2>
@@ -79,21 +129,23 @@
 </div></section>
 
 <section id="languages">
-<h2>Fluent in 23 languages</h2>
-<div class="hello" role="img" aria-label="Hello in all 23 languages">
-<p class="right"><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>Bonjour</span><span>你好</span><span>Olá</span><span>Ciao</span><span>Salom</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>Bonjour</span><span>你好</span><span>Olá</span><span>Ciao</span><span>Salom</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>Bonjour</span><span>你好</span><span>Olá</span><span>Ciao</span><span>Salom</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>Bonjour</span><span>你好</span><span>Olá</span><span>Ciao</span><span>Salom</span></p>
-<p class="left grey"><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Merhaba</span><span>Cześć</span><span>سلام</span><span>Ahoj</span><span>Dobrý deň</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Merhaba</span><span>Cześć</span><span>سلام</span><span>Ahoj</span><span>Dobrý deň</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Merhaba</span><span>Cześć</span><span>سلام</span><span>Ahoj</span><span>Dobrý deň</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Merhaba</span><span>Cześć</span><span>سلام</span><span>Ahoj</span><span>Dobrý deň</span></p>
-<p class="right"><span>Привіт</span><span>Halo</span><span>नमस्कार</span><span>សួស្តី</span><span>Salam</span><span>السلام علیکم</span><span>Hai</span><span>Привіт</span><span>Halo</span><span>नमस्कार</span><span>សួស្តី</span><span>Salam</span><span>السلام علیکم</span><span>Hai</span><span>Привіт</span><span>Halo</span><span>नमस्कार</span><span>សួស្តី</span><span>Salam</span><span>السلام علیکم</span><span>Hai</span><span>Привіт</span><span>Halo</span><span>नमस्कार</span><span>សួស្តី</span><span>Salam</span><span>السلام علیکم</span><span>Hai</span></p>
+<h2>Writes in 75 languages</h2>
+<div class="hello" role="img" aria-label="Hello in many languages">
+<p class="right"><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>こんにちは</span><span>Bonjour</span><span>안녕하세요</span><span>Hej</span><span>Olá</span><span>שלום</span><span>Ciao</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>こんにちは</span><span>Bonjour</span><span>안녕하세요</span><span>Hej</span><span>Olá</span><span>שלום</span><span>Ciao</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>こんにちは</span><span>Bonjour</span><span>안녕하세요</span><span>Hej</span><span>Olá</span><span>שלום</span><span>Ciao</span><span>Hola</span><span class="red">مرحبا</span><span>Hello</span><span>こんにちは</span><span>Bonjour</span><span>안녕하세요</span><span>Hej</span><span>Olá</span><span>שלום</span><span>Ciao</span></p>
+<p class="left grey"><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Xin chào</span><span>Merhaba</span><span>สวัสดี</span><span>Cześć</span><span>سلام</span><span>Γεια σας</span><span>Ahoj</span><span>Bună</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Xin chào</span><span>Merhaba</span><span>สวัสดี</span><span>Cześć</span><span>سلام</span><span>Γεια σας</span><span>Ahoj</span><span>Bună</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Xin chào</span><span>Merhaba</span><span>สวัสดี</span><span>Cześć</span><span>سلام</span><span>Γεια σας</span><span>Ahoj</span><span>Bună</span><span>Hallo</span><span>Привет</span><span>नमस्ते</span><span>Xin chào</span><span>Merhaba</span><span>สวัสดี</span><span>Cześć</span><span>سلام</span><span>Γεια σας</span><span>Ahoj</span><span>Bună</span></p>
+<p class="right"><span>Привіт</span><span>Halo</span><span>你好</span><span>Здравейте</span><span>নমস্কার</span><span>សួស្តី</span><span>Szia</span><span>გამარჯობა</span><span>سڵاو</span><span>வணக்கம்</span><span>Hallå</span><span>Բարև</span><span>Привіт</span><span>Halo</span><span>你好</span><span>Здравейте</span><span>নমস্কার</span><span>សួស្តី</span><span>Szia</span><span>გამარჯობა</span><span>سڵاو</span><span>வணக்கம்</span><span>Hallå</span><span>Բարև</span><span>Привіт</span><span>Halo</span><span>你好</span><span>Здравейте</span><span>নমস্কার</span><span>សួស្តី</span><span>Szia</span><span>გამარჯობა</span><span>سڵاو</span><span>வணக்கம்</span><span>Hallå</span><span>Բարև</span><span>Привіт</span><span>Halo</span><span>你好</span><span>Здравейте</span><span>নমস্কার</span><span>សួស្តី</span><span>Szia</span><span>გამარჯობა</span><span>سڵاو</span><span>வணக்கம்</span><span>Hallå</span><span>Բարև</span></p>
 </div>
-<p class="after">As accurate as Telegram’s own engine in our tests. It still makes mistakes, mostly with names and in noise. <a href="https://github.com/SaddexRnx/BloodASR#languages">See every language</a></p>
+<p class="after">As accurate as Telegram’s own engine in our tests. It still makes mistakes, mostly with names and in noise. A few languages, such as Tamil and Kurdish, get many words wrong. <a href="https://github.com/SaddexRnx/BloodASR#languages">See every language</a></p>
 </section>
 
 <section id="get" class="wide"><div class="last">
 <h2>Free, and<br>yours to keep</h2>
 <div class="form"><a class="button white" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/BloodASR.exe">Download for Windows</a>
 <p>For 64-bit Windows 10 and 11, on old processors too. Windows warns about it, because it is new and not signed: press “More info”, then “Run anyway”.</p>
+<a class="button outline" href="/BloodASR.apk" download>Download for Android</a>
+<a class="button outline" href="#extension">Get the browser extension</a>
 <details id="linux"><summary>Download for Linux</summary><div>
-<label for="language">Your language</label><select id="language"><option value="ar">Arabic</option><option value="az">Azerbaijani</option><option value="zh">Chinese</option><option value="cs">Czech</option><option value="en" selected>English</option><option value="fr">French</option><option value="de">German</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="km">Khmer</option><option value="ms">Malay</option><option value="mr">Marathi</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="sk">Slovak</option><option value="es">Spanish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option></select><a class="button outline" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a>
+<label for="language">Your language</label><select id="language"><option value="af">Afrikaans</option><option value="sq">Albanian</option><option value="am">Amharic</option><option value="ar">Arabic</option><option value="hy">Armenian</option><option value="as">Assamese</option><option value="az">Azerbaijani</option><option value="ba">Bashkir</option><option value="be">Belarusian</option><option value="bn">Bengali</option><option value="bs">Bosnian</option><option value="bg">Bulgarian</option><option value="my">Burmese</option><option value="yue">Cantonese</option><option value="zh">Chinese</option><option value="hr">Croatian</option><option value="cs">Czech</option><option value="da">Danish</option><option value="nl">Dutch</option><option value="en" selected>English</option><option value="et">Estonian</option><option value="fi">Finnish</option><option value="fr">French</option><option value="ka">Georgian</option><option value="de">German</option><option value="el">Greek</option><option value="gu">Gujarati</option><option value="he">Hebrew</option><option value="hi">Hindi</option><option value="hu">Hungarian</option><option value="is">Icelandic</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="ja">Japanese</option><option value="kn">Kannada</option><option value="kk">Kazakh</option><option value="km">Khmer</option><option value="ko">Korean</option><option value="kmr">Kurdish (Kurmanji)</option><option value="ckb">Kurdish (Sorani)</option><option value="ky">Kyrgyz</option><option value="lo">Lao</option><option value="lv">Latvian</option><option value="lt">Lithuanian</option><option value="mk">Macedonian</option><option value="ms">Malay</option><option value="ml">Malayalam</option><option value="mr">Marathi</option><option value="mn">Mongolian</option><option value="no">Norwegian (Bokmål)</option><option value="nn">Norwegian (Nynorsk)</option><option value="or">Odia</option><option value="fa">Persian</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="pa">Punjabi</option><option value="ro">Romanian</option><option value="ru">Russian</option><option value="sr">Serbian</option><option value="si">Sinhala</option><option value="sk">Slovak</option><option value="sl">Slovenian</option><option value="es">Spanish</option><option value="sv">Swedish</option><option value="tg">Tajik</option><option value="ta">Tamil</option><option value="tt">Tatar</option><option value="te">Telugu</option><option value="th">Thai</option><option value="tr">Turkish</option><option value="tk">Turkmen</option><option value="uk">Ukrainian</option><option value="ur">Urdu</option><option value="uz">Uzbek</option><option value="vi">Vietnamese</option></select><a class="button outline" id="download" href="https://github.com/SaddexRnx/BloodASR/releases/latest/download/bloodasr-en-linux-x64">Download for Linux</a>
 <p>One file of about 32 MB, for 64-bit Linux and a processor with AVX2. Then:</p>
 <pre><code>chmod +x bloodasr-<span class="code">en</span>-linux-x64
 ./bloodasr-<span class="code">en</span>-linux-x64</code></pre></div></details></div>

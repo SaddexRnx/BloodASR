@@ -1,7 +1,7 @@
 namespace asr
 
 const USAGE: str = """
-BloodASR 0.3.0: speech to text on this computer.
+BloodASR 0.5.0: speech to text on this computer.
 
   bloodasr                  opens a page: speak, or drop a recording or a video on it
   bloodasr sound.wav        prints what is said (16 kHz, one channel, 16 bits)
@@ -23,7 +23,7 @@ pub fn main() -> u8 {
 
 fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.tasks.Tasks } fails { BadModel, WrongSound, std.sys.IoError, std.Malformed } {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "--version") {
-        std.sys.Stdio.write_out(if args[0] == "--version" { "0.3.0\n" } else { USAGE })?
+        std.sys.Stdio.write_out(if args[0] == "--version" { "0.5.0\n" } else { USAGE })?
         return 0
     }
     if args.len() == 3 && args[0] == "squeeze" {
@@ -37,6 +37,7 @@ fn run(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.ProcSys, Loader, std.s
     if args.len() == 3 && args[0] == "list" { return write_list(args[1], args[2])? }
     if args.len() == 3 && args[0] == "live" { return write_live(args[1], args[2])? }
     if args.len() == 4 && args[0] == "languages" { return tell_languages(args[1], args[2], args[3].split(","))? }
+    if args.len() == 3 && args[0] == "fits" { return write_fits(args[1].split(","), args[2])? }
     let own = own_model()
     let rest = args.view_of()
     if args.len() >= 2 && args[0] == "--model" {
@@ -127,6 +128,23 @@ fn tell_languages(finder: str, list: str, among: Vec<str>) -> u8 needs { std.sys
         let took = (std.perf.now_ns() - start) / 1000000
         let out = "$path\t$took"
         for g in all { out.push("\t${g.language} ${g.share}") }
+        std.sys.Stdio.write_out("$out\n")?
+    }
+    0
+}
+
+/// For tests: how well each of some languages (files of theirs) fits every file of a list.
+fn write_fits(models: Vec<str>, list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, std.sys.Env, Loader } fails { BadModel, std.sys.IoError, std.Malformed } {
+    let voices: Vec<Voice> = []
+    for m in models { voices.push(Voice.open(ready_place(Place.file(m)?)?)?) }
+    for path in std.sys.Fs.read_text(list)?.lines() {
+        let take = Take.new()
+        take.add(read_some(path, 0, READ)?)
+        let out = path.clone()
+        for v in voices {
+            let (tokens, score) = v.fit(v.only_speech(mut take)?)?
+            out.push("\t$tokens $score")
+        }
         std.sys.Stdio.write_out("$out\n")?
     }
     0

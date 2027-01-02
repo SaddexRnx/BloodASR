@@ -34,3 +34,11 @@ heard.children[now].className = "now";
 
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelector("video").pause();
 else { setInterval(write, 420); setInterval(hear, 420); }
+
+// On an Android phone its own button comes first.
+if (/Android/.test(navigator.userAgent)) {
+  const button = document.getElementById("for-android"), first = button.previousElementSibling;
+  button.className = "button red";
+  first.className = "button line";
+  first.before(button);
+}
