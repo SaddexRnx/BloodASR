@@ -12,7 +12,7 @@
 
 [الموقع](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [تطبيق الويب](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [التحميل](#التحميل) &nbsp;|&nbsp; [القياسات](#القياسات)
 
-<br>
+<a href="https://bloodasr.sdxrnx.xyz"><img src="docs/languages-ar.webp" alt="75 لغة الآن، منها 52 لغة جديدة مثل الكورية والصربية والفيتنامية واليابانية. رسوم لبرنامج BloodASR على ويندوز وفي المتصفح وعلى أندرويد ولينكس وكتطبيق ويب" width="100%"></a>
 
 </div>
 

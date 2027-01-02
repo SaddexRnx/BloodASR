@@ -12,7 +12,7 @@
 
 [Website](https://bloodasr.sdxrnx.xyz) &nbsp;|&nbsp; [Extension](#new-a-browser-extension) &nbsp;|&nbsp; [Web app](https://bloodasr.sdxrnx.xyz/app/) &nbsp;|&nbsp; [Download](#download) &nbsp;|&nbsp; [Benchmarks](#benchmarks) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Build](#build-from-source)
 
-<br>
+<a href="https://bloodasr.sdxrnx.xyz"><picture><source media="(max-width: 600px)" srcset="docs/languages-tall.webp"><img src="docs/languages.webp" alt="More languages, 75 in all: Korean, Serbian, Vietnamese, Japanese and 48 more are new. Drawings of BloodASR on Windows, in the browser, on Android, on Linux and as a web app" width="100%"></picture></a>
 
 </div>
 
